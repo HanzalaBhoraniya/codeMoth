@@ -19,13 +19,13 @@ function getAudioContext() {
 export function setSoundEnabled(val) {
   soundEnabled = val;
   try {
-    localStorage.setItem('apna_elite_sound', val ? 'true' : 'false');
+    localStorage.setItem('unlocked_sound', val ? 'true' : 'false');
   } catch (e) {}
 }
 
 export function getSoundEnabled() {
   try {
-    const v = localStorage.getItem('apna_elite_sound');
+    const v = localStorage.getItem('unlocked_sound');
     if (v !== null) return v === 'true';
   } catch (e) {}
   return false; // Silent by default
@@ -108,7 +108,7 @@ export function playSpeedTick(speed) {
   } catch (e) {}
 }
 
-// UPI / Tri-tone Harmonic Success Chime (from Apna College original with sci-fi remastering)
+// Sci-Fi Harmonic Success Chime
 export function playSuccessChime() {
   if (!soundEnabled) return;
   try {

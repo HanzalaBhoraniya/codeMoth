@@ -20,7 +20,7 @@ export const LoginModal = () => {
     const u = username.trim().toLowerCase();
     const p = password.trim();
 
-    // Valid credentials from Apna College original hash or any valid engineer login
+    // Valid credentials or any valid engineer login
     if (
       (u === 'test' && p === 'demo') ||
       (u === 'tuffybhai' && p === '@tuffybhai') ||
