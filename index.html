@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-theme="cyber-amber">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+    <title>Unlocked World // Next-Gen Developer Learning Station</title>
+    <meta name="description" content="Next-Generation Developer Platform for Master Coding, DSA, Web Dev, AI/ML with Ultra-Fast Stream Player" />
+    <meta name="theme-color" content="#07090e" />
+
+    <!-- Favicon: Standard Coding Logo </> -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307090e' stroke='%2338bdf8' stroke-width='1.5'/%3E%3Ctext x='16' y='21' fill='%2338bdf8' font-family='monospace' font-weight='800' font-size='14' text-anchor='middle'%3E%26lt;%2F%26gt;%3C/text%3E%3C/svg%3E" />
+
+    <!-- Google Fonts: Inter + Plus Jakarta Sans + JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+
+    <!-- Anti-Flash Theme & Auth Script -->
+    <script>
+      (function() {
+        try {
+          const savedTheme = localStorage.getItem('unlocked_theme') || localStorage.getItem('apna_elite_theme') || 'cyber-amber';
+          document.documentElement.setAttribute('data-theme', savedTheme);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

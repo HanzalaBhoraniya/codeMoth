@@ -1,0 +1,1787 @@
+import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
+import { useCourse } from '../../context/CourseContext';
+import { Icon } from '../Common/Icons';
+import { playUiClick, playSpeedTick, setupAudioBooster } from '../../utils/audio';
+import { getStoredPlaybackSessions } from '../../utils/courseApi';
+
+export const MediaPlayer = () => {
+  const {
+    flatLessons,
+    currentFlatIndex,
+    nextLesson,
+    prevLesson,
+    playbackSpeed,
+    changeSpeed,
+    audioBoost,
+    setAudioBoost,
+    isTheaterMode,
+    setIsTheaterMode,
+    toggleBookmark,
+    bookmarks,
+    currentCourse,
+    toggleLessonComplete,
+    progressData,
+    setIsVideoPlaying,
+    shouldAutoplayVideo,
+    setShouldAutoplayVideo,
+    updatePlaybackSession,
+    seekStepSeconds = 5
+  } = useCourse();
+
+  const lesson = flatLessons[currentFlatIndex] || null;
+
+  const videoRef = useRef(null);
+  const containerRef = useRef(null);
+  const canvasRef = useRef(null);
+  const hideControlsTimeoutRef = useRef(null);
+  const autoNextTimerRef = useRef(null);
+  const prevVideoSrcRef = useRef(null);
+  const playPromiseRef = useRef(null);
+  const pendingSessionRef = useRef(null);
+  const debounceTimerRef = useRef(null);
+  const stallTimerRef = useRef(null);
+
+  // Playback States
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isPiPActive, setIsPiPActive] = useState(false);
+  const [streamInterrupted, setStreamInterrupted] = useState(null);
+  const [previewLoaded, setPreviewLoaded] = useState(false);
+  const [previewError, setPreviewError] = useState(false);
+
+  // Only disable hover scrub preview if the device strictly lacks hover capability (pure touch devices)
+  const isTouchOnlyDevice = typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+
+  // Flush pending playback session save to localStorage immediately
+  const flushPendingSave = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (pendingSessionRef.current && updatePlaybackSession) {
+      updatePlaybackSession(pendingSessionRef.current);
+      pendingSessionRef.current = null;
+    }
+  }, [updatePlaybackSession]);
+
+  // Debounced queue playback session save (3000ms delay to eliminate storage thrashing)
+  const queuePlaybackSave = useCallback((sessionData) => {
+    pendingSessionRef.current = sessionData;
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = setTimeout(() => {
+      if (pendingSessionRef.current && updatePlaybackSession) {
+        updatePlaybackSession(pendingSessionRef.current);
+        pendingSessionRef.current = null;
+      }
+    }, 3000);
+  }, [updatePlaybackSession]);
+
+  // Flush pending session on page unload & unmount
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      flushPendingSave();
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      flushPendingSave();
+    };
+  }, [flushPendingSave]);
+
+  // Listen to native Picture-in-Picture lifecycle events
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const onEnterPiP = () => setIsPiPActive(true);
+    const onLeavePiP = () => setIsPiPActive(false);
+
+    video.addEventListener('enterpictureinpicture', onEnterPiP);
+    video.addEventListener('leavepictureinpicture', onLeavePiP);
+
+    return () => {
+      video.removeEventListener('enterpictureinpicture', onEnterPiP);
+      video.removeEventListener('leavepictureinpicture', onLeavePiP);
+    };
+  }, []);
+
+  // Is current lecture bookmarked
+  const isBookmarked = useMemo(() => {
+    return (bookmarks || []).some(
+      b => b.courseId === currentCourse?.id && (b.num === lesson?.num || b.lessonNum === lesson?.num)
+    );
+  }, [bookmarks, currentCourse, lesson]);
+
+  // Automatic completion when advancing to next lesson
+  const handleNextWithComplete = useCallback(() => {
+    playUiClick();
+    if (lesson && currentCourse) {
+      const isDone = (progressData?.[currentCourse.id]?.completedLessons || []).includes(lesson.num);
+      if (!isDone) {
+        toggleLessonComplete(lesson.num);
+      }
+    }
+    nextLesson();
+  }, [lesson, currentCourse, progressData, toggleLessonComplete, nextLesson]);
+
+  // Download current lecture video with clean title
+  const handleDownloadVideo = () => {
+    if (!lesson || !lesson.url) return;
+    playUiClick();
+    const sanitizedTitle = (lesson.title || 'lecture').replace(/[^\w\s.-]/g, '_').trim();
+    const fileName = `${String(lesson.num).padStart(2, '0')}. ${sanitizedTitle}.mp4`;
+    showToast(`Downloading "${fileName}"...`);
+
+    const a = document.createElement('a');
+    a.href = lesson.url;
+    a.download = fileName;
+    a.target = '_blank';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  // Sync video playing status to context for curriculum auto-hide
+  useEffect(() => {
+    if (setIsVideoPlaying) {
+      setIsVideoPlaying(isPlaying);
+    }
+    return () => {
+      if (setIsVideoPlaying) setIsVideoPlaying(false);
+    };
+  }, [isPlaying, setIsVideoPlaying]);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [bufferedTime, setBufferedTime] = useState(0);
+  const [volume, setVolume] = useState(1.0);
+  const [isMuted, setIsMuted] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [aspectRatio, setAspectRatio] = useState('16/9'); // '16/9' | '21/9' | 'fit'
+  const [showControls, setShowControls] = useState(false);
+  const [hoverTime, setHoverTime] = useState(null);
+  const [hoverPosition, setHoverPosition] = useState(0);
+  const [hoverFraction, setHoverFraction] = useState(null);
+  const [isDraggingScrubber, setIsDraggingScrubber] = useState(false);
+  const [isCursorHidden, setIsCursorHidden] = useState(false);
+  const scrubberRef = useRef(null);
+  const previewVideoRef = useRef(null);
+  const previewRafRef = useRef(null);
+  const isDraggingRef = useRef(false);
+  const [speedToast, setSpeedToast] = useState(null);
+  const [showSpeedMenu, setShowSpeedMenu] = useState(false);
+  const [showSettingsSheet, setShowSettingsSheet] = useState(false);
+  const [settingsSubView, setSettingsSubView] = useState('main'); // 'main' | 'speed'
+
+  // Lock body scroll on mobile when settings sheet is open to prevent background scrolling & Chrome pull-to-refresh
+  useEffect(() => {
+    if (showSettingsSheet) {
+      const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+      if (isMobile) {
+        const prevOverflow = document.body.style.overflow;
+        const prevTouchAction = document.body.style.touchAction;
+        document.body.style.overflow = 'hidden';
+        document.body.style.touchAction = 'none';
+        return () => {
+          document.body.style.overflow = prevOverflow;
+          document.body.style.touchAction = prevTouchAction;
+        };
+      }
+    }
+  }, [showSettingsSheet]);
+  const [showStatsModal, setShowStatsModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [showSleepTimerMenu, setShowSleepTimerMenu] = useState(false);
+  const [sleepTimerMinutes, setSleepTimerMinutes] = useState(null);
+  const [autoNextCountdown, setAutoNextCountdown] = useState(null);
+  const [centerHud, setCenterHud] = useState(null); // { icon, label, key }
+  const hudTimerRef = useRef(null);
+  const lastSavedTimeRef = useRef(0);
+
+  const triggerBezelHud = useCallback((icon, label) => {
+    if (hudTimerRef.current) clearTimeout(hudTimerRef.current);
+    setCenterHud({ icon, label, key: Date.now() });
+    hudTimerRef.current = setTimeout(() => {
+      setCenterHud(null);
+    }, 450);
+  }, []);
+
+  const isCompleted = lesson && progressData[currentCourse?.id]?.completedLessons?.includes(lesson.num);
+
+  // Video Stream URL
+  const videoSrc = lesson?.url || '';
+
+  // Ambient Lighting (Ambilight Canvas - Ultra-lightweight & Disabled on Mobile to save GPU/Battery)
+  useEffect(() => {
+    let animId;
+    const canvas = canvasRef.current;
+    const video = videoRef.current;
+    if (!canvas || !video) return;
+
+    // Completely bypass on mobile and touch devices
+    const isMobile = isTouchOnlyDevice || (typeof window !== 'undefined' && window.innerWidth <= 768);
+    if (isMobile) return;
+
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+
+    let lastDraw = 0;
+    const renderAmbilight = (timestamp) => {
+      // Throttle desktop updates to ~12fps (80ms) - ambilight only needs gentle smooth color changes
+      if (timestamp - lastDraw >= 80) {
+        lastDraw = timestamp;
+        if (!document.hidden && !document.fullscreenElement && video && !video.paused && !video.ended && video.readyState >= 2) {
+          try {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          } catch (e) {}
+        }
+      }
+      animId = requestAnimationFrame(renderAmbilight);
+    };
+
+    animId = requestAnimationFrame(renderAmbilight);
+    return () => cancelAnimationFrame(animId);
+  }, [isTouchOnlyDevice]);
+
+  // Sync Audio Booster with Web Audio API
+  useEffect(() => {
+    const video = videoRef.current;
+    if (video) {
+      setupAudioBooster(video, audioBoost);
+    }
+  }, [audioBoost]);
+
+  // Load and apply playback speed
+  useEffect(() => {
+    const video = videoRef.current;
+    if (video) {
+      video.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed, videoSrc]);
+
+  // Handle Video URL change & Autoplay prevention (with race-condition-safe AbortError guards)
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !videoSrc) return;
+
+    const isSrcChanged = prevVideoSrcRef.current !== videoSrc;
+    prevVideoSrcRef.current = videoSrc;
+
+    if (isSrcChanged) {
+      // Flush any pending save for the previous lecture
+      flushPendingSave();
+      if (autoNextTimerRef.current) {
+        clearInterval(autoNextTimerRef.current);
+        autoNextTimerRef.current = null;
+      }
+      setAutoNextCountdown(null);
+      setStreamInterrupted(null);
+      setPreviewLoaded(false);
+      setPreviewError(false);
+
+      // Cleanly interrupt previous play promise
+      if (playPromiseRef.current) {
+        playPromiseRef.current.catch(() => {});
+      }
+
+      video.src = videoSrc;
+      video.load();
+      video.playbackRate = playbackSpeed;
+
+      if (shouldAutoplayVideo) {
+        const p = video.play();
+        playPromiseRef.current = p;
+        if (p !== undefined) {
+          p.then(() => {
+            setIsPlaying(true);
+            playPromiseRef.current = null;
+          }).catch((err) => {
+            if (err.name !== 'AbortError') {
+              setIsPlaying(false);
+            }
+            playPromiseRef.current = null;
+          });
+        }
+      } else {
+        video.pause();
+        setIsPlaying(false);
+      }
+    } else if (shouldAutoplayVideo && video.paused) {
+      const p = video.play();
+      playPromiseRef.current = p;
+      if (p !== undefined) {
+        p.then(() => {
+          setIsPlaying(true);
+          playPromiseRef.current = null;
+        }).catch((err) => {
+          if (err.name !== 'AbortError') {
+            setIsPlaying(false);
+          }
+          playPromiseRef.current = null;
+        });
+      }
+    }
+  }, [videoSrc, shouldAutoplayVideo, playbackSpeed, flushPendingSave]);
+
+  // Clean up timers & RAF on unmount
+  useEffect(() => {
+    return () => {
+      if (previewRafRef.current) cancelAnimationFrame(previewRafRef.current);
+      if (autoNextTimerRef.current) clearInterval(autoNextTimerRef.current);
+      if (hideControlsTimeoutRef.current) clearTimeout(hideControlsTimeoutRef.current);
+    };
+  }, []);
+
+  // Auto-hide controls & cursor after 2.5s inactivity during playback (Desktop Mouse Only)
+  const handleUserActivity = useCallback(() => {
+    const isMobile = isTouchOnlyDevice || (typeof window !== 'undefined' && window.innerWidth <= 768);
+    if (isMobile) return; // Touch devices use tap-to-toggle, not mousemove!
+
+    setShowControls(true);
+    setIsCursorHidden(false);
+    if (hideControlsTimeoutRef.current) clearTimeout(hideControlsTimeoutRef.current);
+
+    if (isPlaying && !isDraggingRef.current) {
+      hideControlsTimeoutRef.current = setTimeout(() => {
+        setShowControls(false);
+        setShowSpeedMenu(false);
+        setIsCursorHidden(true);
+      }, 2500);
+    }
+  }, [isPlaying, isTouchOnlyDevice]);
+
+  // Reveal controls & cursor whenever playback is paused, and auto-hide after 2.5s when playback starts
+  useEffect(() => {
+    if (hideControlsTimeoutRef.current) {
+      clearTimeout(hideControlsTimeoutRef.current);
+      hideControlsTimeoutRef.current = null;
+    }
+
+    if (!isPlaying) {
+      setIsCursorHidden(false);
+      setShowControls(true);
+    } else {
+      // Auto-hide controls after 2.5s on play/resume (e.g. Space bar) with zero mouse movement needed
+      hideControlsTimeoutRef.current = setTimeout(() => {
+        if (!isDraggingRef.current) {
+          setShowControls(false);
+          setShowSpeedMenu(false);
+          setIsCursorHidden(true);
+        }
+      }, 2500);
+    }
+
+    return () => {
+      if (hideControlsTimeoutRef.current) {
+        clearTimeout(hideControlsTimeoutRef.current);
+      }
+    };
+  }, [isPlaying]);
+
+  // Toggle Play / Pause
+  const togglePlay = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    playUiClick();
+    if (video.paused) {
+      if (setShouldAutoplayVideo) setShouldAutoplayVideo(true);
+      video.play().then(() => setIsPlaying(true)).catch(() => {});
+    } else {
+      video.pause();
+      setIsPlaying(false);
+      flushPendingSave();
+    }
+  }, [setShouldAutoplayVideo, flushPendingSave]);
+
+  // Network stall and playback recovery handlers
+  const handleVideoWaiting = () => {
+    if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
+    stallTimerRef.current = setTimeout(() => {
+      if (videoRef.current && videoRef.current.paused === false) {
+        setStreamInterrupted('Buffering connection slow or stalled');
+      }
+    }, 8000);
+  };
+
+  const handleVideoStalled = () => {
+    if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
+    stallTimerRef.current = setTimeout(() => {
+      setStreamInterrupted('Stream playback temporarily stalled');
+    }, 7000);
+  };
+
+  const handleVideoPlaying = () => {
+    if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
+    setStreamInterrupted(null);
+  };
+
+  const handleVideoError = (e) => {
+    const video = videoRef.current;
+    if (video && video.hasAttribute('crossorigin')) {
+      console.warn('CORS media playback error, retrying without crossorigin attribute...');
+      video.removeAttribute('crossorigin');
+      video.src = videoSrc;
+      video.load();
+      if (shouldAutoplayVideo) video.play().catch(() => {});
+      return;
+    }
+    console.warn('Video element playback error:', e);
+    setStreamInterrupted('Stream connection interrupted. Click below to reconnect.');
+  };
+
+  // Single Source of Truth for Player Tap / Click
+  // Mobile: Tapping video toggles YouTube-style controls overlay. Tapping when paused starts playback.
+  // Desktop: Clicking video toggles Play/Pause.
+  const handlePlayerTap = useCallback((e) => {
+    // If clicking a button, scrubber, modal, or interactive element, ignore
+    if (e.target.closest('button, .scrubber-bar-container, a, input, select, .speed-menu-dropdown, .player-settings-sheet, .player-settings-backdrop')) {
+      return;
+    }
+
+    const isMobile = isTouchOnlyDevice || (typeof window !== 'undefined' && window.innerWidth <= 768);
+    if (isMobile) {
+      e.stopPropagation();
+      setIsCursorHidden(false);
+
+      if (!isPlaying) {
+        togglePlay();
+        return;
+      }
+
+      setShowControls((prev) => {
+        const next = !prev;
+        if (hideControlsTimeoutRef.current) {
+          clearTimeout(hideControlsTimeoutRef.current);
+          hideControlsTimeoutRef.current = null;
+        }
+        if (next) {
+          hideControlsTimeoutRef.current = setTimeout(() => {
+            if (!isDraggingRef.current) {
+              setShowControls(false);
+              setShowSpeedMenu(false);
+            }
+          }, 3500);
+        }
+        return next;
+      });
+    } else {
+      togglePlay();
+    }
+  }, [isPlaying, isTouchOnlyDevice, togglePlay]);
+
+  const handleRetryStream = () => {
+    playUiClick();
+    const video = videoRef.current;
+    if (!video) return;
+    const resumeTime = currentTime;
+    setStreamInterrupted(null);
+    video.src = videoSrc;
+    video.load();
+    video.currentTime = resumeTime;
+    const p = video.play();
+    if (p !== undefined) {
+      p.then(() => setIsPlaying(true)).catch(() => {});
+    }
+  };
+
+  // Seek relative
+  const seekRelative = useCallback((seconds) => {
+    const video = videoRef.current;
+    if (!video) return;
+    playUiClick();
+    video.currentTime = Math.min(Math.max(video.currentTime + seconds, 0), video.duration || 0);
+    triggerBezelHud(seconds > 0 ? 'forward' : 'rewind', `${seconds > 0 ? '+' : ''}${seconds}s`);
+  }, [triggerBezelHud]);
+
+  // Change Speed with visual HUD
+  const handleSpeedChange = useCallback((spd) => {
+    changeSpeed(spd);
+    playSpeedTick(spd);
+    triggerBezelHud('zap', `${spd}x`);
+    setSpeedToast(`${spd}x Speed`);
+    setTimeout(() => setSpeedToast(null), 1500);
+    setShowSpeedMenu(false);
+  }, [changeSpeed, triggerBezelHud]);
+
+  // Toggle Mute
+  const toggleMute = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    playUiClick();
+    video.muted = !video.muted;
+    setIsMuted(video.muted);
+    triggerBezelHud(video.muted ? 'sound-off' : 'sound-on', video.muted ? 'Muted' : 'Unmuted');
+  }, [triggerBezelHud]);
+
+  // Change Volume
+  const handleVolumeChange = (e) => {
+    const val = parseFloat(e.target.value);
+    const video = videoRef.current;
+    if (!video) return;
+    setVolume(val);
+    video.volume = val;
+    triggerBezelHud(val === 0 ? 'sound-off' : 'sound-on', `${Math.round(val * 100)}%`);
+    if (val === 0) {
+      video.muted = true;
+      setIsMuted(true);
+    } else if (isMuted) {
+      video.muted = false;
+      setIsMuted(false);
+    }
+  };
+
+  // Orientation Lock Helpers for Phone/Mobile Landscape Fullscreen
+  const lockLandscapeOrientation = async () => {
+    try {
+      if (screen.orientation && typeof screen.orientation.lock === 'function') {
+        await screen.orientation.lock('landscape');
+      } else if (screen.lockOrientation) {
+        screen.lockOrientation('landscape');
+      } else if (screen.mozLockOrientation) {
+        screen.mozLockOrientation('landscape');
+      } else if (screen.msLockOrientation) {
+        screen.msLockOrientation('landscape');
+      }
+    } catch (err) {
+      // Screen orientation lock may be rejected or unsupported on desktop
+    }
+  };
+
+  const unlockScreenOrientation = () => {
+    try {
+      if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+        screen.orientation.unlock();
+      } else if (screen.unlockOrientation) {
+        screen.unlockOrientation();
+      } else if (screen.mozUnlockOrientation) {
+        screen.mozUnlockOrientation();
+      } else if (screen.msUnlockOrientation) {
+        screen.msUnlockOrientation();
+      }
+    } catch (err) {
+      // Ignore unlock errors
+    }
+  };
+
+  // Toggle Fullscreen with Automatic Landscape Lock on Phone
+  const toggleFullscreen = useCallback(async () => {
+    const container = containerRef.current;
+    const video = videoRef.current;
+    if (!container) return;
+    playUiClick();
+
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+
+    if (!isFs) {
+      try {
+        if (container.requestFullscreen) {
+          await container.requestFullscreen();
+        } else if (container.webkitRequestFullscreen) {
+          await container.webkitRequestFullscreen();
+        } else if (video && video.webkitEnterFullscreen) {
+          video.webkitEnterFullscreen();
+          return;
+        }
+        setIsFullscreen(true);
+        triggerBezelHud('maximize', 'Fullscreen');
+
+        // Automatically rotate into landscape ("sleeping phone") mode on mobile
+        await lockLandscapeOrientation();
+      } catch (err) {
+        if (video && video.webkitEnterFullscreen) {
+          try {
+            video.webkitEnterFullscreen();
+          } catch (e) {}
+        }
+      }
+    } else {
+      try {
+        unlockScreenOrientation();
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (document.webkitExitFullscreen) {
+          await document.webkitExitFullscreen();
+        }
+        setIsFullscreen(false);
+        triggerBezelHud('minimize', 'Exit Fullscreen');
+      } catch (err) {
+        console.warn('Exit fullscreen error:', err);
+      }
+    }
+  }, [triggerBezelHud]);
+
+  // Sync with browser fullscreen state changes (e.g. Esc key or system gesture)
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      const isNowFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      setIsFullscreen(isNowFs);
+      if (!isNowFs) {
+        unlockScreenOrientation();
+      }
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+    };
+  }, []);
+
+  // Picture in Picture
+  const togglePiP = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video) return;
+    playUiClick();
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+      } else if (document.pictureInPictureEnabled) {
+        await video.requestPictureInPicture();
+      }
+    } catch (e) {
+      console.warn('PiP error:', e);
+    }
+  }, []);
+
+  // Video Time Updates (Debounced 3000ms saving)
+  const handleTimeUpdate = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    setCurrentTime(video.currentTime);
+
+    // Track detailed playback session for Netflix-style continue learning shelf (debounced 3s)
+    if (currentCourse && lesson && video.duration > 0 && Math.abs(video.currentTime - lastSavedTimeRef.current) >= 3) {
+      lastSavedTimeRef.current = video.currentTime;
+      queuePlaybackSave({
+        courseId: currentCourse.id,
+        courseTitle: currentCourse.title,
+        lessonNum: lesson.num,
+        lessonTitle: lesson.title,
+        flatIndex: currentFlatIndex,
+        poster: currentCourse.poster,
+        currentTime: video.currentTime,
+        duration: video.duration
+      });
+    }
+
+    // Buffer range calculation
+    if (video.buffered.length > 0) {
+      for (let i = video.buffered.length - 1; i >= 0; i--) {
+        if (video.buffered.start(i) <= video.currentTime) {
+          setBufferedTime(video.buffered.end(i));
+          break;
+        }
+      }
+    }
+  };
+
+  // Video Loaded -> Set duration & resume from saved timestamp
+  const handleLoadedMetadata = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    const dur = video.duration || 0;
+    setDuration(dur);
+
+    try {
+      if (currentCourse && lesson) {
+        const sessions = getStoredPlaybackSessions();
+        const saved = sessions[currentCourse.id]?.[lesson.num];
+        if (saved && saved.currentTime > 5 && (dur - saved.currentTime) > 10) {
+          video.currentTime = saved.currentTime;
+          setCurrentTime(saved.currentTime);
+          triggerBezelHud('forward-10', `Resumed at ${formatTime(saved.currentTime)}`);
+        }
+      }
+    } catch (e) {}
+  };
+
+  const clearAutoNext = useCallback(() => {
+    if (autoNextTimerRef.current) {
+      clearInterval(autoNextTimerRef.current);
+      autoNextTimerRef.current = null;
+    }
+    setAutoNextCountdown(null);
+  }, []);
+
+  // Video Ended -> Automatically Mark Complete & Auto-next Countdown
+  const handleVideoEnded = () => {
+    setIsPlaying(false);
+    flushPendingSave();
+    if (lesson && currentCourse) {
+      const isDone = (progressData?.[currentCourse.id]?.completedLessons || []).includes(lesson.num);
+      if (!isDone) {
+        toggleLessonComplete(lesson.num);
+        showToast(`Completed: ${lesson.title}`);
+      }
+    }
+    const hasNext = currentFlatIndex < flatLessons.length - 1;
+    const isAutoAdvance = localStorage.getItem('unlocked_auto_advance') !== 'false';
+
+    if (hasNext && isAutoAdvance) {
+      clearAutoNext();
+      let countdown = 5;
+      setAutoNextCountdown(countdown);
+      autoNextTimerRef.current = setInterval(() => {
+        countdown--;
+        if (countdown <= 0) {
+          clearAutoNext();
+          handleNextWithComplete();
+        } else {
+          setAutoNextCountdown(countdown);
+        }
+      }, 1000);
+    }
+  };
+
+  // Calculate relative fraction (0.0 to 1.0) along timeline bar
+  const getScrubberFraction = (e) => {
+    if (!scrubberRef.current) return 0;
+    const rect = scrubberRef.current.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    return Math.max(0, Math.min(1, clickX / rect.width));
+  };
+
+  // YouTube-grade throttled frame seek on preview video
+  const updatePreviewVideoTime = (timeSec) => {
+    if (previewRafRef.current) cancelAnimationFrame(previewRafRef.current);
+    previewRafRef.current = requestAnimationFrame(() => {
+      const pv = previewVideoRef.current;
+      if (pv) {
+        if (Math.abs(pv.currentTime - timeSec) > 0.2) {
+          try {
+            pv.currentTime = timeSec;
+          } catch (_) {}
+        }
+      }
+    });
+  };
+
+  // Clamped horizontal preview center coordinate within timeline bar
+  const getClampedPreviewX = () => {
+    if (!scrubberRef.current) return hoverPosition || 0;
+    const barWidth = scrubberRef.current.offsetWidth || 300;
+    const cardHalfWidth = 84; // 168px card / 2
+    return Math.max(cardHalfWidth, Math.min(barWidth - cardHalfWidth, hoverPosition || 0));
+  };
+
+  // Scrubber Pointer Events (Drag & Scrub with pointer capture)
+  const handleTimelinePointerDown = (e) => {
+    e.preventDefault();
+    setIsDraggingScrubber(true);
+    isDraggingRef.current = true;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch (_) {}
+
+    const pct = getScrubberFraction(e);
+    setHoverFraction(pct);
+    if (scrubberRef.current) {
+      const rect = scrubberRef.current.getBoundingClientRect();
+      setHoverPosition(Math.max(0, Math.min(rect.width, e.clientX - rect.left)));
+    }
+    if (duration > 0) {
+      const targetTime = pct * duration;
+      setHoverTime(targetTime);
+      updatePreviewVideoTime(targetTime);
+      if (videoRef.current) {
+        videoRef.current.currentTime = targetTime;
+        setCurrentTime(targetTime);
+      }
+    }
+  };
+
+  const handleTimelinePointerMove = (e) => {
+    const pct = getScrubberFraction(e);
+    setHoverFraction(pct);
+    if (scrubberRef.current) {
+      const rect = scrubberRef.current.getBoundingClientRect();
+      setHoverPosition(Math.max(0, Math.min(rect.width, e.clientX - rect.left)));
+    }
+    if (duration > 0) {
+      const targetTime = pct * duration;
+      setHoverTime(targetTime);
+      updatePreviewVideoTime(targetTime);
+
+      if (isDraggingRef.current && videoRef.current) {
+        videoRef.current.currentTime = targetTime;
+        setCurrentTime(targetTime);
+      }
+    }
+  };
+
+  const handleTimelinePointerUp = (e) => {
+    if (isDraggingRef.current) {
+      setIsDraggingScrubber(false);
+      isDraggingRef.current = false;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch (_) {}
+
+      const pct = getScrubberFraction(e);
+      if (duration > 0 && videoRef.current) {
+        const targetTime = pct * duration;
+        videoRef.current.currentTime = targetTime;
+        setCurrentTime(targetTime);
+      }
+    }
+  };
+
+  const handleTimelinePointerCancel = (e) => {
+    if (isDraggingRef.current) {
+      setIsDraggingScrubber(false);
+      isDraggingRef.current = false;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch (_) {}
+    }
+  };
+
+  const handleTimelinePointerLeave = () => {
+    if (!isDraggingRef.current) {
+      setHoverTime(null);
+      setHoverFraction(null);
+    }
+  };
+
+  // Format Time Helper (HH:MM:SS or MM:SS)
+  const formatTime = (secs) => {
+    if (isNaN(secs) || secs < 0) return '00:00';
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    const s = Math.floor(secs % 60);
+    if (h > 0) {
+      return `${h}:${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
+  };
+
+  // Keyboard Shortcuts Listener
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Don't trigger when typing in inputs/textareas, selects, content-editable, or Monaco editor
+      const isInput =
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) ||
+        document.activeElement?.isContentEditable ||
+        Boolean(document.activeElement?.closest?.('.monaco-editor'));
+
+      if (isInput) {
+        if (e.key === 'Escape') {
+          document.activeElement?.blur();
+        }
+        return;
+      }
+
+      // Ignore player shortcuts if browser/OS modifier keys are held (Ctrl, Cmd/Meta, Alt)
+      // This prevents hijacking browser shortcuts like Ctrl+L (focus address bar), Ctrl+K, Ctrl+J, Ctrl+T, etc.
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+
+      switch (e.key.toLowerCase()) {
+        case ' ':
+        case 'k':
+          e.preventDefault();
+          togglePlay();
+          break;
+        case 'arrowleft':
+          e.preventDefault();
+          seekRelative(-seekStepSeconds);
+          break;
+        case 'arrowright':
+          e.preventDefault();
+          seekRelative(seekStepSeconds);
+          break;
+        case 'j':
+          e.preventDefault();
+          seekRelative(-10);
+          break;
+        case 'l':
+          e.preventDefault();
+          seekRelative(10);
+          break;
+        case 'arrowup':
+          e.preventDefault();
+          setVolume(v => {
+            const nv = Math.min(1, v + 0.1);
+            if (videoRef.current) videoRef.current.volume = nv;
+            triggerBezelHud('volume-2', `${Math.round(nv * 100)}%`);
+            return nv;
+          });
+          break;
+        case 'arrowdown':
+          e.preventDefault();
+          setVolume(v => {
+            const nv = Math.max(0, v - 0.1);
+            if (videoRef.current) videoRef.current.volume = nv;
+            triggerBezelHud(nv === 0 ? 'volume-x' : 'volume-1', `${Math.round(nv * 100)}%`);
+            return nv;
+          });
+          break;
+        case 'm':
+          e.preventDefault();
+          toggleMute();
+          break;
+        case 'f':
+          e.preventDefault();
+          toggleFullscreen();
+          break;
+        case 't':
+          e.preventDefault();
+          setIsTheaterMode(prev => !prev);
+          break;
+        case 'p':
+          e.preventDefault();
+          togglePiP();
+          break;
+        case '[':
+        case '<':
+          e.preventDefault();
+          handleSpeedChange(Math.max(0.5, playbackSpeed - 0.25));
+          break;
+        case ']':
+        case '>':
+          e.preventDefault();
+          handleSpeedChange(Math.min(3.0, playbackSpeed + 0.25));
+          break;
+        case '?':
+          e.preventDefault();
+          setShowShortcutsModal(prev => !prev);
+          break;
+        case 'n':
+          e.preventDefault();
+          nextLesson();
+          break;
+        default:
+          if (e.key >= '0' && e.key <= '9') {
+            const pct = parseInt(e.key, 10) / 10;
+            if (videoRef.current && videoRef.current.duration) {
+              videoRef.current.currentTime = pct * videoRef.current.duration;
+            }
+          }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [togglePlay, seekRelative, toggleMute, toggleFullscreen, togglePiP, handleSpeedChange, playbackSpeed, nextLesson, setIsTheaterMode, seekStepSeconds]);
+
+  // Sleep Timer countdown
+  useEffect(() => {
+    if (!sleepTimerMinutes) return;
+    const ms = sleepTimerMinutes * 60 * 1000;
+    const timer = setTimeout(() => {
+      if (videoRef.current) {
+        videoRef.current.pause();
+        setIsPlaying(false);
+      }
+      setSleepTimerMinutes(null);
+    }, ms);
+    return () => clearTimeout(timer);
+  }, [sleepTimerMinutes]);
+
+  const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const bufferedPercent = duration > 0 ? (bufferedTime / duration) * 100 : 0;
+
+  return (
+    <div
+      ref={containerRef}
+      className={`player-master-container ${isPlaying ? 'is-playing' : 'is-paused'} ${isTheaterMode ? 'theater-mode' : ''} ${isFullscreen ? 'fullscreen-mode' : ''} ${isCursorHidden && isPlaying ? 'cursor-hidden' : ''}`}
+      onClick={handlePlayerTap}
+      onMouseEnter={() => {
+        const isMobile = isTouchOnlyDevice || (typeof window !== 'undefined' && window.innerWidth <= 768);
+        if (isMobile) return;
+        setShowControls(true);
+        setIsCursorHidden(false);
+      }}
+      onMouseMove={handleUserActivity}
+      onMouseLeave={() => {
+        const isMobile = isTouchOnlyDevice || (typeof window !== 'undefined' && window.innerWidth <= 768);
+        if (isMobile) return;
+        if (!isDraggingRef.current) {
+          setShowControls(false);
+          setShowSpeedMenu(false);
+          if (hideControlsTimeoutRef.current) clearTimeout(hideControlsTimeoutRef.current);
+        }
+      }}
+      style={{ aspectRatio: isTheaterMode || isFullscreen ? 'auto' : aspectRatio }}
+    >
+      {/* 1. AMBIENT GLOW BACKDROP (Ambilight Engine - Desktop Only) */}
+      {!isTouchOnlyDevice && (
+        <canvas ref={canvasRef} className="ambient-ambilight-canvas" width={32} height={18} />
+      )}
+
+      {/* 2. MAIN HTML5 VIDEO */}
+      <video
+        ref={videoRef}
+        className="main-cinema-video"
+        playsInline
+        preload="metadata"
+        poster={currentCourse?.poster || undefined}
+        crossOrigin="anonymous"
+        onTimeUpdate={handleTimeUpdate}
+        onLoadedMetadata={handleLoadedMetadata}
+        onEnded={handleVideoEnded}
+        onWaiting={handleVideoWaiting}
+        onStalled={handleVideoStalled}
+        onPlaying={handleVideoPlaying}
+        onError={handleVideoError}
+        onPlay={() => setIsPlaying(true)}
+        onPause={() => setIsPlaying(false)}
+        onDoubleClick={toggleFullscreen}
+      />
+
+      {/* STREAM INTERRUPTED / RECOVERY OVERLAY */}
+      {streamInterrupted && (
+        <div className="stream-error-overlay">
+          <div className="stream-error-card">
+            <div className="stream-error-icon-box">
+              <Icon name="alert-triangle" size={26} />
+            </div>
+            <h4>Stream Interrupted</h4>
+            <p>{streamInterrupted}</p>
+            <div className="stream-error-actions">
+              <button className="btn-retry-stream" onClick={handleRetryStream}>
+                <Icon name="rotate-cw" size={14} />
+                <span>Retry Stream</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. SPEED TOAST HUD */}
+      {speedToast && (
+        <div className="speed-hud-badge">
+          <Icon name="zap" size={16} />
+          <span>{speedToast}</span>
+        </div>
+      )}
+
+      {/* YOUTUBE / APPLE-STYLE TRANSLUCENT CENTER BEZEL HUD (400MS FADEOUT) */}
+      {centerHud && (
+        <div key={centerHud.key} className="center-bezel-hud">
+          <div className="bezel-hud-card">
+            <Icon name={centerHud.icon} size={28} />
+            {centerHud.label && <span className="bezel-hud-label">{centerHud.label}</span>}
+          </div>
+        </div>
+      )}
+
+      {/* 5. BIG-TECH GRADE AUTO-NEXT COUNTDOWN OVERLAY */}
+      {autoNextCountdown !== null && flatLessons[currentFlatIndex + 1] && (
+        <div className="auto-next-overlay">
+          <div className="big-tech-next-card">
+            {/* Top Bar with Module Context & Dismiss */}
+            <div className="next-card-topbar">
+              <div className="next-card-module-info">
+                <span className="next-card-kicker">UP NEXT</span>
+                {flatLessons[currentFlatIndex + 1]?.sectionTitle && (
+                  <span className="next-card-section-name">
+                    • {flatLessons[currentFlatIndex + 1].sectionTitle}
+                  </span>
+                )}
+              </div>
+              <button
+                className="btn-next-dismiss"
+                onClick={clearAutoNext}
+                title="Dismiss countdown and stay here"
+              >
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+
+            {/* Main Hero Row: Preview Tile + Lecture Metadata + Countdown Ring */}
+            <div className="next-card-hero-row">
+              <div className="next-card-preview-tile">
+                <div className="preview-tile-glow" />
+                <div className="preview-tile-icon">
+                  <Icon name={flatLessons[currentFlatIndex + 1]?.type === 'pdf' ? 'file' : 'play'} size={24} />
+                </div>
+                <span className="preview-tile-badge">
+                  {flatLessons[currentFlatIndex + 1]?.type === 'pdf' ? 'PDF' : 'VIDEO'}
+                </span>
+              </div>
+
+              <div className="next-card-details">
+                <div className="next-card-meta-line">
+                  <span className="next-lecture-num-pill">
+                    LECTURE {String(flatLessons[currentFlatIndex + 1]?.num).padStart(2, '0')}
+                  </span>
+                  <span className="next-countdown-badge">
+                    Starting in <strong className="countdown-strong">{autoNextCountdown}s</strong>
+                  </span>
+                </div>
+                <h3 className="next-lecture-title" title={flatLessons[currentFlatIndex + 1]?.title}>
+                  {flatLessons[currentFlatIndex + 1]?.title}
+                </h3>
+                <p className="next-course-sub">
+                  {currentCourse?.title || 'Next in Curriculum'}
+                </p>
+              </div>
+
+              <div className="next-radial-container">
+                <svg width="68" height="68" viewBox="0 0 68 68" className="next-radial-svg">
+                  <circle
+                    cx="34"
+                    cy="34"
+                    r="28"
+                    fill="none"
+                    stroke="rgba(255, 255, 255, 0.12)"
+                    strokeWidth="4"
+                  />
+                  <circle
+                    cx="34"
+                    cy="34"
+                    r="28"
+                    fill="none"
+                    stroke="var(--accent-primary)"
+                    strokeWidth="4"
+                    strokeDasharray={2 * Math.PI * 28}
+                    strokeDashoffset={(2 * Math.PI * 28) * (1 - autoNextCountdown / 5)}
+                    strokeLinecap="round"
+                    transform="rotate(-90 34 34)"
+                    style={{ transition: 'stroke-dashoffset 0.95s linear' }}
+                  />
+                </svg>
+                <div className="next-radial-center">
+                  <span className="next-radial-digits">{autoNextCountdown}</span>
+                  <span className="next-radial-sec-unit">sec</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Actions Bar */}
+            <div className="next-card-actions">
+              <button
+                className="btn-next-replay"
+                onClick={() => {
+                  clearAutoNext();
+                  if (videoRef.current) {
+                    videoRef.current.currentTime = 0;
+                    videoRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+                  }
+                }}
+                title="Replay this video"
+              >
+                <Icon name="rotate-ccw" size={14} />
+                <span>Replay Video</span>
+              </button>
+
+              <button
+                className="btn-next-cancel"
+                onClick={clearAutoNext}
+                title="Cancel autoplay and remain on this lecture"
+              >
+                <span>Cancel</span>
+              </button>
+
+              <button
+                className="btn-next-play-now"
+                onClick={() => {
+                  clearAutoNext();
+                  nextLesson();
+                }}
+                title="Play next lecture immediately"
+              >
+                <Icon name="play" size={15} />
+                <span>Play Now</span>
+              </button>
+            </div>
+
+            {/* Smooth linear countdown progress bar */}
+            <div className="next-card-progress-bar-track">
+              <div
+                className="next-card-progress-fill"
+                style={{ width: `${((5 - autoNextCountdown) / 5) * 100}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. GLASS CONTROLS OVERLAY */}
+      <div
+        className={`glass-controls-overlay ${showControls || !isPlaying ? 'visible' : 'hidden'}`}
+        onClick={handlePlayerTap}
+      >
+        {/* TOP STATUS BAR */}
+        <div className="controls-top-bar">
+          <div className="top-title-group">
+            {isFullscreen && currentCourse && (
+              <span className="top-course-badge" title={currentCourse.title}>
+                {currentCourse.title}
+              </span>
+            )}
+            <span className="current-lecture-text" title={lesson?.title}>
+              {lesson ? `${String(lesson.num).padStart(2, '0')}. ${lesson.title}` : 'No lecture selected'}
+            </span>
+          </div>
+
+          <div className="top-actions-group">
+            {/* Bookmark Icon (Left of Settings Icon, Clean Bare Icon, NO BG DIV) */}
+            <button
+              type="button"
+              className={`ctrl-btn-top btn-player-top-action ${isBookmarked ? 'active-heart' : ''}`}
+              title={isBookmarked ? 'Saved in Bookmarks' : 'Bookmark Lecture'}
+              aria-label="Bookmark"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                playUiClick();
+                if (lesson) toggleBookmark(lesson);
+              }}
+            >
+              <Icon name="heart" size={19} filled={isBookmarked} />
+            </button>
+
+            {/* Settings Gear (Clean Bare Icon, NO BG DIV) */}
+            <button
+              type="button"
+              className={`ctrl-btn-top btn-player-top-action ${showSettingsSheet ? 'active' : ''}`}
+              title="Player Settings (Speed, Quality, Aspect Ratio)"
+              aria-label="Player Settings"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                playUiClick();
+                setShowSettingsSheet(prev => !prev);
+                setSettingsSubView('main');
+              }}
+            >
+              <Icon name="settings" size={19} />
+            </button>
+          </div>
+        </div>
+
+        {/* CENTER CONTROLS CLUSTER (PLAY / PAUSE / PREV / NEXT) */}
+        <div className="center-controls-cluster">
+          {/* Prev Lecture Button */}
+          <button
+            type="button"
+            className="center-step-btn prev-step"
+            disabled={currentFlatIndex === 0}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              playUiClick();
+              prevLesson();
+            }}
+            title="Previous Lecture (P)"
+            aria-label="Previous Lecture"
+          >
+            <Icon name="skip-back" size={22} />
+          </button>
+
+          {/* Big Center Play/Pause Button */}
+          <button
+            type="button"
+            className="center-big-play-btn"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              togglePlay();
+            }}
+            aria-label={isPlaying ? 'Pause video' : 'Play video'}
+            title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
+          >
+            <Icon name={isPlaying ? 'pause' : 'play'} size={32} />
+          </button>
+
+          {/* Next Lecture Button */}
+          <button
+            type="button"
+            className="center-step-btn next-step"
+            disabled={currentFlatIndex >= flatLessons.length - 1}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleNextWithComplete();
+            }}
+            title="Next Lecture (N)"
+            aria-label="Next Lecture"
+          >
+            <Icon name="skip-forward" size={22} />
+          </button>
+        </div>
+
+        {/* BOTTOM CONTROLS STACK */}
+        <div className="controls-bottom-stack">
+          {/* SCRUBBER TIMELINE */}
+          <div
+            ref={scrubberRef}
+            className={`scrubber-bar-container ${isDraggingScrubber ? 'is-dragging' : ''}`}
+            onPointerDown={handleTimelinePointerDown}
+            onPointerMove={handleTimelinePointerMove}
+            onPointerUp={handleTimelinePointerUp}
+            onPointerCancel={handleTimelinePointerCancel}
+            onPointerLeave={handleTimelinePointerLeave}
+          >
+            {/* Ghost Hover Track */}
+            {hoverFraction !== null && (
+              <div
+                className="scrubber-ghost"
+                style={{ width: `${(hoverFraction * 100).toFixed(2)}%` }}
+              />
+            )}
+            {/* Buffer Track */}
+            <div className="scrubber-buffered" style={{ width: `${bufferedPercent}%` }} />
+            {/* Played Track */}
+            <div className="scrubber-played" style={{ width: `${progressPercent}%` }}>
+              <div className={`scrubber-thumb ${isDraggingScrubber ? 'dragging' : ''}`} />
+            </div>
+
+            {/* YouTube-Grade Floating Video Frame Preview */}
+            {!isTouchOnlyDevice && hoverTime !== null && duration > 0 && (
+              <div
+                className="timeline-hover-preview-card"
+                style={{ left: `${getClampedPreviewX()}px` }}
+              >
+                <div className="preview-video-frame">
+                  {(!previewLoaded || previewError) && (
+                    <div className="preview-placeholder-shimmer" />
+                  )}
+                  {!previewError && (
+                    <video
+                      ref={previewVideoRef}
+                      src={videoSrc}
+                      preload="metadata"
+                      muted
+                      playsInline
+                      className={`preview-mini-video ${previewLoaded ? 'loaded' : 'loading'}`}
+                      onCanPlay={() => setPreviewLoaded(true)}
+                      onLoadedData={() => setPreviewLoaded(true)}
+                      onSeeked={() => setPreviewLoaded(true)}
+                      onError={() => setPreviewError(true)}
+                      onLoadedMetadata={(e) => {
+                        setPreviewLoaded(true);
+                        if (hoverTime !== null) {
+                          try {
+                            e.target.currentTime = hoverTime;
+                          } catch (_) {}
+                        }
+                      }}
+                    />
+                  )}
+                </div>
+                <div className="preview-time-badge">{formatTime(hoverTime)}</div>
+              </div>
+            )}
+          </div>
+
+          {/* LOWER BUTTON BAR */}
+          <div className="controls-button-bar">
+            {/* LEFT: Playback / Navigation / Volume */}
+            <div className="ctrl-left">
+              {/* Prev Lesson (Desktop Only) */}
+              <button
+                className="ctrl-btn desktop-only-control"
+                disabled={currentFlatIndex === 0}
+                onClick={prevLesson}
+                title="Previous Lesson (P)"
+              >
+                <Icon name="skip-back" size={18} />
+              </button>
+
+              {/* -10s Rewind (Desktop Only) */}
+              <button className="ctrl-btn desktop-only-control" onClick={() => seekRelative(-10)} title="Rewind 10s (J / Left)">
+                <Icon name="rotate-ccw" size={18} />
+              </button>
+
+              {/* Play / Pause (Desktop Only) */}
+              <button className="ctrl-btn btn-play-pause desktop-only-control" onClick={togglePlay} title="Play/Pause (Space)">
+                <Icon name={isPlaying ? 'pause' : 'play'} size={20} />
+              </button>
+
+              {/* +10s Forward (Desktop Only) */}
+              <button className="ctrl-btn desktop-only-control" onClick={() => seekRelative(10)} title="Forward 10s (L / Right)">
+                <Icon name="rotate-cw" size={18} />
+              </button>
+
+              {/* Next Lesson (Desktop Only) */}
+              <button
+                className="ctrl-btn desktop-only-control"
+                disabled={currentFlatIndex >= flatLessons.length - 1}
+                onClick={handleNextWithComplete}
+                title="Next Lesson (N)"
+              >
+                <Icon name="skip-forward" size={18} />
+              </button>
+
+              {/* Volume Slider Group (Desktop Only - Mobile uses hardware volume rocker) */}
+              <div className="volume-slider-group desktop-only-flex">
+                <button className="ctrl-btn" onClick={toggleMute} title="Mute/Unmute (M)">
+                  <Icon name={isMuted || volume === 0 ? 'volume-x' : volume < 0.5 ? 'volume-1' : 'volume-2'} size={18} />
+                </button>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={isMuted ? 0 : volume}
+                  onChange={handleVolumeChange}
+                  className="volume-slider"
+                  title={`Volume: ${Math.round(volume * 100)}%`}
+                />
+              </div>
+
+              {/* Time Display (Both Mobile & Desktop) */}
+              <div className="time-display">
+                <span className="current-time">{formatTime(currentTime)}</span>
+                <span className="time-divider">/</span>
+                <span className="total-duration">{formatTime(duration)}</span>
+              </div>
+            </div>
+
+            {/* RIGHT: Settings Gear / Theater / Fullscreen (Sleek Decluttered YouTube PC Layout) */}
+            <div className="ctrl-right">
+              {/* YouTube-Style Settings Gear (Desktop Only - Mobile uses gear in top bar) */}
+              <button
+                className={`ctrl-btn btn-player-settings desktop-only-control ${showSettingsSheet ? 'active-icon' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  playUiClick();
+                  setShowSettingsSheet(prev => !prev);
+                  setSettingsSubView('main');
+                }}
+                title="Settings (Speed, Aspect Ratio, PiP, Stats)"
+                aria-label="Playback Settings"
+              >
+                <Icon name="settings" size={18} />
+              </button>
+
+              {/* Theater Mode (Desktop Only) */}
+              <button
+                className={`ctrl-btn desktop-only-control ${isTheaterMode ? 'active-icon' : ''}`}
+                onClick={() => {
+                  playUiClick();
+                  setIsTheaterMode(prev => !prev);
+                }}
+                title="Theater Stage (T)"
+              >
+                <Icon name="theater" size={18} />
+              </button>
+
+              {/* Fullscreen (Both Mobile & Desktop) */}
+              <button
+                className="ctrl-btn btn-fullscreen"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleFullscreen();
+                }}
+                title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
+                aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+              >
+                <Icon name={isFullscreen ? 'minimize' : 'maximize'} size={18} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* YOUTUBE-STYLE VIDEO PLAYER SETTINGS SHEET (MOBILE & DESKTOP) */}
+      {showSettingsSheet && (
+        <div
+          className="player-settings-backdrop"
+          onClick={() => {
+            setShowSettingsSheet(false);
+            setSettingsSubView('main');
+          }}
+        >
+          <div className="player-settings-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-drag-pill" />
+            {settingsSubView === 'main' ? (
+              <>
+                <div className="player-settings-header">
+                  <div className="settings-header-title">
+                    <Icon name="settings" size={16} />
+                    <span>Playback Settings</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-close-settings-sheet"
+                    onClick={() => setShowSettingsSheet(false)}
+                    aria-label="Close settings"
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                </div>
+
+                <div className="player-settings-list">
+                  {/* Playback Speed Item */}
+                  <button
+                    type="button"
+                    className="player-settings-item"
+                    onClick={() => {
+                      playUiClick();
+                      setSettingsSubView('speed');
+                    }}
+                  >
+                    <div className="settings-item-left">
+                      <Icon name="zap" size={17} />
+                      <span className="settings-item-label">Playback speed</span>
+                    </div>
+                    <div className="settings-item-right">
+                      <span className="settings-item-value">
+                        {playbackSpeed === 1.0 ? 'Normal' : `${playbackSpeed}x`}
+                      </span>
+                      <Icon name="chevron-right" size={14} />
+                    </div>
+                  </button>
+
+                  {/* Aspect Ratio Item */}
+                  <button
+                    type="button"
+                    className="player-settings-item"
+                    onClick={() => {
+                      playUiClick();
+                      const nextRatio = aspectRatio === '16/9' ? 'fit' : aspectRatio === 'fit' ? '21/9' : '16/9';
+                      setAspectRatio(nextRatio);
+                      triggerBezelHud('maximize', `Aspect: ${nextRatio.toUpperCase()}`);
+                    }}
+                  >
+                    <div className="settings-item-left">
+                      <Icon name="maximize" size={17} />
+                      <span className="settings-item-label">Aspect ratio</span>
+                    </div>
+                    <div className="settings-item-right">
+                      <span className="settings-item-value">
+                        {aspectRatio === 'fit' ? 'Fit Screen' : aspectRatio}
+                      </span>
+                    </div>
+                  </button>
+
+                  {/* Picture-in-Picture Item */}
+                  {typeof document !== 'undefined' && 'pictureInPictureEnabled' in document && document.pictureInPictureEnabled && (
+                    <button
+                      type="button"
+                      className="player-settings-item"
+                      onClick={() => {
+                        playUiClick();
+                        togglePiP();
+                        setShowSettingsSheet(false);
+                      }}
+                    >
+                      <div className="settings-item-left">
+                        <Icon name="pip" size={17} />
+                        <span className="settings-item-label">Picture in Picture</span>
+                      </div>
+                      <div className="settings-item-right">
+                        <span className="settings-item-value">{isPiPActive ? 'Active' : 'Pop-Out'}</span>
+                      </div>
+                    </button>
+                  )}
+
+                  {/* Download Lecture Video */}
+                  {lesson?.url && (
+                    <button
+                      type="button"
+                      className="player-settings-item"
+                      onClick={() => {
+                        setShowSettingsSheet(false);
+                        handleDownloadVideo();
+                      }}
+                    >
+                      <div className="settings-item-left">
+                        <Icon name="download" size={17} />
+                        <span className="settings-item-label">Download lecture</span>
+                      </div>
+                      <div className="settings-item-right">
+                        <span className="settings-item-value">MP4</span>
+                      </div>
+                    </button>
+                  )}
+
+                  {/* Stats for Nerds */}
+                  <button
+                    type="button"
+                    className="player-settings-item"
+                    onClick={() => {
+                      playUiClick();
+                      setShowSettingsSheet(false);
+                      setShowStatsModal(true);
+                    }}
+                  >
+                    <div className="settings-item-left">
+                      <Icon name="sliders" size={17} />
+                      <span className="settings-item-label">Stats for nerds</span>
+                    </div>
+                    <div className="settings-item-right">
+                      <Icon name="chevron-right" size={14} />
+                    </div>
+                  </button>
+                </div>
+              </>
+            ) : (
+              /* SPEED SUB-VIEW */
+              <>
+                <div className="player-settings-header">
+                  <button
+                    type="button"
+                    className="btn-back-settings-sheet"
+                    onClick={() => setSettingsSubView('main')}
+                    aria-label="Back to settings"
+                  >
+                    <Icon name="arrow-left" size={14} />
+                  </button>
+                  <div className="settings-header-title">
+                    <span>Playback speed</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-close-settings-sheet"
+                    onClick={() => {
+                      setShowSettingsSheet(false);
+                      setSettingsSubView('main');
+                    }}
+                    aria-label="Close"
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                </div>
+
+                <div className="player-settings-list speed-list">
+                  {[0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0].map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      className={`player-settings-item ${playbackSpeed === s ? 'active' : ''}`}
+                      onClick={() => {
+                        handleSpeedChange(s);
+                        setShowSettingsSheet(false);
+                        setSettingsSubView('main');
+                      }}
+                    >
+                      <span className="settings-item-label">
+                        {s === 1.0 ? 'Normal (1.0x)' : `${s}x`}
+                      </span>
+                      {playbackSpeed === s && (
+                        <Icon name="check" size={16} />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 7. DIAGNOSTICS & GEEK STATS MODAL */}
+      {showStatsModal && (
+        <div className="modal-backdrop-cyber" onClick={() => setShowStatsModal(false)}>
+          <div className="cyber-dialog-box" onClick={e => e.stopPropagation()}>
+            <div className="dialog-header">
+              <div className="dialog-title">
+                <Icon name="sliders" size={16} />
+                <span>STREAM DIAGNOSTICS & GEEK STATS</span>
+              </div>
+              <button className="btn-close-dialog" onClick={() => setShowStatsModal(false)}>
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+            <div className="geek-stats-grid">
+              <div className="geek-stat-item">
+                <span className="geek-stat-label">STREAM PROTOCOL</span>
+                <span className="geek-stat-val text-neon">Wistia Direct FastCDN</span>
+              </div>
+              <div className="geek-stat-item">
+                <span className="geek-stat-label">RESOLUTION</span>
+                <span className="geek-stat-val">1920 x 1080 (HD Pro)</span>
+              </div>
+              <div className="geek-stat-item">
+                <span className="geek-stat-label">PLAYBACK RATE</span>
+                <span className="geek-stat-val">{playbackSpeed}x Normal</span>
+              </div>
+              <div className="geek-stat-item">
+                <span className="geek-stat-label">BUFFERED TIME</span>
+                <span className="geek-stat-val">{formatTime(bufferedTime)} / {formatTime(duration)}</span>
+              </div>
+              <div className="geek-stat-item">
+                <span className="geek-stat-label">AUDIO GAIN BOOST</span>
+                <span className="geek-stat-val">{Math.round(audioBoost * 100)}% ({audioBoost}x WebAudio)</span>
+              </div>
+              <div className="geek-stat-item">
+                <span className="geek-stat-label">LATENCY / DROPPED</span>
+                <span className="geek-stat-val text-green">0 frames (0.00%)</span>
+              </div>
+            </div>
+            <div className="dialog-footer">
+              <button className="btn-cyber-primary" onClick={() => setShowStatsModal(false)}>
+                Close Diagnostics
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 8. KEYBOARD SHORTCUTS MODAL */}
+      {showShortcutsModal && (
+        <div className="modal-backdrop-cyber" onClick={() => setShowShortcutsModal(false)}>
+          <div className="cyber-dialog-box" onClick={e => e.stopPropagation()}>
+            <div className="dialog-header">
+              <div className="dialog-title">
+                <Icon name="keyboard" size={16} />
+                <span>KEYBOARD SHORTCUTS CHEAT SHEET</span>
+              </div>
+              <button className="btn-close-dialog" onClick={() => setShowShortcutsModal(false)}>
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+            <div className="shortcuts-list-grid">
+              <div className="shortcut-row">
+                <kbd>Space</kbd> or <kbd>K</kbd>
+                <span>Play / Pause</span>
+              </div>
+              <div className="shortcut-row">
+                <kbd>←</kbd> / <kbd>→</kbd>
+                <span>Seek -{seekStepSeconds}s / +{seekStepSeconds}s</span>
+              </div>
+              <div className="shortcut-row">
+                <kbd>J</kbd> / <kbd>L</kbd>
+                <span>Seek -10s / +10s</span>
+              </div>
+              <div className="shortcut-row">
+                <kbd>↑</kbd> / <kbd>↓</kbd>
+                <span>Volume +10% / -10%</span>
+              </div>
+              <div className="shortcut-row">
+                <kbd>[</kbd> / <kbd>]</kbd>
+                <span>Speed -0.25x / +0.25x</span>
+              </div>
+              <div className="shortcut-row">
+                <kbd>F</kbd>
+                <span>Toggle Fullscreen</span>
+              </div>
+              <div className="shortcut-row">
+                <kbd>T</kbd>
+                <span>Theater Mode</span>
+              </div>
+              <div className="shortcut-row">
+                <kbd>P</kbd>
+                <span>Picture-in-Picture</span>
+              </div>
+              <div className="shortcut-row">
+                <kbd>M</kbd>
+                <span>Toggle Mute</span>
+              </div>
+              <div className="shortcut-row">
+                <kbd>0</kbd> – <kbd>9</kbd>
+                <span>Seek to 0% - 90%</span>
+              </div>
+              <div className="shortcut-row">
+                <kbd>Ctrl+K</kbd>
+                <span>Universal Command Palette</span>
+              </div>
+            </div>
+            <div className="dialog-footer">
+              <button className="btn-cyber-primary" onClick={() => setShowShortcutsModal(false)}>
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
