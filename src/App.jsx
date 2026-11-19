@@ -13,6 +13,8 @@ import { ErrorBoundary } from './Components/Common/ErrorBoundary';
 import { Icon } from './Components/Common/Icons';
 import { SupportModal } from './Components/Common/SupportModal';
 import { playUiClick } from './utils/audio';
+import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 
 function formatPipTime(seconds) {
   if (!seconds || isNaN(seconds)) return '00:00';
@@ -372,6 +374,10 @@ function AppContent() {
       <Toast />
       <FloatingPiPPlayer />
       <SupportModal />
+
+      {/* VERCEL REAL-TIME ANALYTICS & SPEED INSIGHTS TRACKING */}
+      <Analytics />
+      <SpeedInsights />
     </div>
   );
 }
