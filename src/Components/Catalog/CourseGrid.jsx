@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCourse } from '../../context/CourseContext';
 import { CourseCard } from './CourseCard';
@@ -45,17 +45,53 @@ export const CourseGrid = () => {
     continueLearningList
   } = useCourse();
 
+  // Persist loaded batch count across navigating back and forth from course pages
+  const [visibleCount, setVisibleCount] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem(`codemoth_visible_${selectedCategory}`);
+      const parsed = saved ? parseInt(saved, 10) : BATCHES_PER_PAGE;
+      return parsed && parsed >= BATCHES_PER_PAGE ? parsed : BATCHES_PER_PAGE;
+    } catch (_) {
+      return BATCHES_PER_PAGE;
+    }
+  });
+
+  const prevCategoryRef = useRef(selectedCategory);
+  const prevSearchRef = useRef(catalogSearch);
+
+  // Reset pagination only when the user deliberately switches category or searches
+  useEffect(() => {
+    if (prevCategoryRef.current !== selectedCategory || prevSearchRef.current !== catalogSearch) {
+      prevCategoryRef.current = selectedCategory;
+      prevSearchRef.current = catalogSearch;
+      setVisibleCount(BATCHES_PER_PAGE);
+      try {
+        sessionStorage.setItem(`codemoth_visible_${selectedCategory}`, BATCHES_PER_PAGE.toString());
+      } catch (_) {}
+    }
+  }, [selectedCategory, catalogSearch]);
+
   const handleOpenCourse = (courseId, startFlatIndex = null) => {
+    try {
+      sessionStorage.setItem('codemoth_catalog_scroll', window.scrollY.toString());
+    } catch (_) {}
     openCourse(courseId, startFlatIndex);
     navigate(`/course/${courseId}`);
   };
 
-  const [visibleCount, setVisibleCount] = useState(BATCHES_PER_PAGE);
-
-  // Reset pagination when category or search changes
+  // Restore scroll position when returning from course
   useEffect(() => {
-    setVisibleCount(BATCHES_PER_PAGE);
-  }, [selectedCategory, catalogSearch]);
+    try {
+      const savedScroll = sessionStorage.getItem('codemoth_catalog_scroll');
+      if (savedScroll) {
+        const pos = parseInt(savedScroll, 10);
+        sessionStorage.removeItem('codemoth_catalog_scroll');
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: pos, behavior: 'instant' });
+        });
+      }
+    } catch (_) {}
+  }, []);
 
   const filteredCourses = useMemo(() => {
     let list = [...(coursesMeta || [])];
@@ -85,7 +121,13 @@ export const CourseGrid = () => {
 
   const handleLoadMore = () => {
     playUiClick();
-    setVisibleCount(prev => prev + BATCHES_PER_PAGE);
+    setVisibleCount(prev => {
+      const next = prev + BATCHES_PER_PAGE;
+      try {
+        sessionStorage.setItem(`codemoth_visible_${selectedCategory}`, next.toString());
+      } catch (_) {}
+      return next;
+    });
   };
 
   const activeCategoryObj = CATEGORIES.find(c => c.key === selectedCategory);
@@ -123,6 +165,7 @@ export const CourseGrid = () => {
                         alt=""
                         className="continue-poster-img"
                         loading="lazy"
+                        decoding="async"
                         onError={(e) => {
                           e.target.style.display = 'none';
                         }}
@@ -225,7 +268,7 @@ export const CourseGrid = () => {
                   >
                     <div className="bm-card-media">
                       {hasPoster ? (
-                        <img src={courseObj.poster} alt="" className="bm-card-poster" loading="lazy" />
+                        <img src={courseObj.poster} alt="" className="bm-card-poster" loading="lazy" decoding="async" />
                       ) : (
                         <div className="bm-card-fallback">
                           <Icon name="play" size={28} className="bm-fallback-icon" />

@@ -28,12 +28,12 @@ export const HeroBanner = () => {
   const [index, setIndex] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(true);
 
-  // Main interval: slides up to next track every 2.8s, strictly looping 0 -> 1 -> 2 -> 3 -> 4
+  // Main interval: slides up to next track smoothly every 4.5s
   useEffect(() => {
     const timer = setInterval(() => {
       setIsTransitioning(true);
       setIndex((prev) => (prev >= TRACKS.length ? 1 : prev + 1));
-    }, 2800);
+    }, 4500);
 
     return () => clearInterval(timer);
   }, []);

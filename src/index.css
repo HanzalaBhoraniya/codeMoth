@@ -361,7 +361,8 @@ html, body {
   display: flex;
   flex-direction: column;
   position: relative;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: visible;
 }
 
 .bg-grid-overlay {
@@ -8360,7 +8361,6 @@ body.resizing-divider video {
     transform: translateZ(0) !important;
     will-change: transform !important;
   }
-  .curriculum-accordion-scroll,
   .category-drawer-sidebar,
   .main-viewport-content,
   .settings-page-container,
@@ -9070,9 +9070,21 @@ body.resizing-divider video {
     overflow: visible !important;
   }
 
-  .curriculum-scrollable-body {
+  .curriculum-accordion-scroll {
+    overflow: visible !important;
     overflow-y: visible !important;
+    overflow-x: visible !important;
     max-height: none !important;
+    height: auto !important;
+    flex: none !important;
+    overscroll-behavior: auto !important;
+    overscroll-behavior-y: auto !important;
+    touch-action: pan-y !important;
+    padding: 8px 8px 16px 8px !important;
+  }
+
+  .hero-scroll-item {
+    text-shadow: none !important;
   }
 }
 

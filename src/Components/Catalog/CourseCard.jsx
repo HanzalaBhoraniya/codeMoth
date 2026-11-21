@@ -58,6 +58,7 @@ export const CourseCard = React.memo(({ course, onOpen, progressPercent = 0 }) =
             src={course.poster}
             alt=""
             loading="lazy"
+            decoding="async"
             className="card-poster-image"
             onError={() => setImgError(true)}
           />

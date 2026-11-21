@@ -271,10 +271,17 @@ export const CourseProvider = ({ children }) => {
     });
   }, []);
 
-  // Initial Load of metadata
+  // Initial Load of metadata (skips redundant re-render if cached data matches)
   useEffect(() => {
     fetchCoursesMeta().then(data => {
-      setCoursesMeta(data);
+      if (Array.isArray(data)) {
+        setCoursesMeta(prev => {
+          if (prev && prev.length === data.length && prev[0]?.id === data[0]?.id) {
+            return prev;
+          }
+          return data;
+        });
+      }
       setIsLoadingMeta(false);
     });
   }, []);

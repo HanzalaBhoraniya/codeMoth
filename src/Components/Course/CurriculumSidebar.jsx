@@ -37,6 +37,9 @@ export const CurriculumSidebar = () => {
 
   // Safely auto-center active lesson strictly inside sidebar scroll container WITHOUT scrolling the browser window
   const scrollToActiveLesson = useCallback((smooth = true) => {
+    // On mobile, the curriculum flows naturally with the main page - do not force-scroll container
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) return;
+
     const container = scrollContainerRef.current;
     const activeEl = activeLessonRef.current;
     if (!container || !activeEl) return;

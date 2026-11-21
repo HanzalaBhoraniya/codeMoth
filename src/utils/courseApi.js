@@ -22,9 +22,15 @@ export async function fetchCoursesMeta() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     coursesMetaCache = data;
-    try {
-      localStorage.setItem('unlocked_courses_meta_v3', JSON.stringify(data));
-    } catch (e) {}
+    // Offload heavy localStorage JSON stringify out of the main thread path
+    if (typeof window !== 'undefined') {
+      const scheduleWrite = window.requestIdleCallback || ((cb) => setTimeout(cb, 1200));
+      scheduleWrite(() => {
+        try {
+          localStorage.setItem('unlocked_courses_meta_v3', JSON.stringify(data));
+        } catch (_) {}
+      });
+    }
     return data;
   } catch (err) {
     console.warn('Could not fetch /courses-meta.json:', err);
