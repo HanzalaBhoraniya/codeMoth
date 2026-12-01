@@ -155,14 +155,37 @@ export function playSuccessChime() {
 }
 
 // Media Audio Booster Helper (Web Audio Gain Node attached to HTMLMediaElement)
+// IMPORTANT: Never attach createMediaElementSource at 1.0x default volume, because hijacking
+// the <video> audio pipeline through an AudioContext causes silence if the AudioContext is
+// suspended by browser autoplay policy or if a media stream lacks CORS headers.
 let mediaSourceMap = new WeakMap();
+
+export function resumeAudioContextIfNeeded() {
+  try {
+    if (audioCtx && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) {
+      audioCtx.resume().catch(() => {});
+    }
+  } catch (e) {}
+}
 
 export function setupAudioBooster(videoEl, boostMultiplier = 1.0) {
   try {
-    const ctx = getAudioContext();
-    if (!ctx || !videoEl) return null;
+    if (!videoEl) return null;
 
     let nodeObj = mediaSourceMap.get(videoEl);
+
+    // Leave native HTML5 <video> audio untouched at normal (1.0x) volume
+    if (!nodeObj && (!boostMultiplier || boostMultiplier <= 1.01)) {
+      return null;
+    }
+
+    const ctx = getAudioContext();
+    if (!ctx) return null;
+
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+      ctx.resume().catch(() => {});
+    }
+
     if (!nodeObj) {
       const source = ctx.createMediaElementSource(videoEl);
       const gainNode = ctx.createGain();

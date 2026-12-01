@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { useCourse } from '../../context/CourseContext';
 import { Icon } from '../Common/Icons';
-import { playUiClick, playSpeedTick, setupAudioBooster } from '../../utils/audio';
+import { playUiClick, playSpeedTick, setupAudioBooster, resumeAudioContextIfNeeded } from '../../utils/audio';
 import { getStoredPlaybackSessions } from '../../utils/courseApi';
 
 export const MediaPlayer = () => {
@@ -25,6 +25,7 @@ export const MediaPlayer = () => {
     shouldAutoplayVideo,
     setShouldAutoplayVideo,
     updatePlaybackSession,
+    showToast,
     seekStepSeconds = 5
   } = useCourse();
 
@@ -243,10 +244,10 @@ export const MediaPlayer = () => {
     return () => cancelAnimationFrame(animId);
   }, [isTouchOnlyDevice]);
 
-  // Sync Audio Booster with Web Audio API
+  // Sync Audio Booster with Web Audio API (only attached when boost > 1.0x to preserve native audio)
   useEffect(() => {
     const video = videoRef.current;
-    if (video) {
+    if (video && audioBoost > 1.01) {
       setupAudioBooster(video, audioBoost);
     }
   }, [audioBoost]);
@@ -383,6 +384,7 @@ export const MediaPlayer = () => {
     const video = videoRef.current;
     if (!video) return;
     playUiClick();
+    resumeAudioContextIfNeeded();
     if (video.paused) {
       if (setShouldAutoplayVideo) setShouldAutoplayVideo(true);
       video.play().then(() => setIsPlaying(true)).catch(() => {});
@@ -413,6 +415,7 @@ export const MediaPlayer = () => {
   const handleVideoPlaying = () => {
     if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
     setStreamInterrupted(null);
+    resumeAudioContextIfNeeded();
   };
 
   const handleVideoError = (e) => {
@@ -1017,7 +1020,7 @@ export const MediaPlayer = () => {
         playsInline
         preload="metadata"
         poster={currentCourse?.poster || undefined}
-        crossOrigin="anonymous"
+        crossOrigin={audioBoost > 1.01 ? 'anonymous' : undefined}
         onTimeUpdate={handleTimeUpdate}
         onLoadedMetadata={handleLoadedMetadata}
         onEnded={handleVideoEnded}
@@ -1025,7 +1028,10 @@ export const MediaPlayer = () => {
         onStalled={handleVideoStalled}
         onPlaying={handleVideoPlaying}
         onError={handleVideoError}
-        onPlay={() => setIsPlaying(true)}
+        onPlay={() => {
+          resumeAudioContextIfNeeded();
+          setIsPlaying(true);
+        }}
         onPause={() => setIsPlaying(false)}
         onDoubleClick={toggleFullscreen}
       />
