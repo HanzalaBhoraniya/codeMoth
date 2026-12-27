@@ -18,13 +18,9 @@ export const CourseDetailView = () => {
     playLesson,
     nextLesson,
     prevLesson,
-    toggleBookmark,
-    bookmarks,
     toggleLessonComplete,
     progressData,
     showToast,
-    splitView,
-    setSplitView,
     isVideoPlaying,
     curriculumPreference,
     isCurriculumManualOpen,
@@ -34,24 +30,19 @@ export const CourseDetailView = () => {
   const [downloadProgress, setDownloadProgress] = useState(null);
   const downloadAbortRef = useRef(null);
   const [showExternalModal, setShowExternalModal] = useState(false);
+  const externalCopyBtnRef = useRef(null);
 
   // 1. URL -> State synchronization (on load or browser Back/Forward)
   const isInitialSyncDone = useRef(false);
   useEffect(() => {
     if (!flatLessons || flatLessons.length === 0) return;
     const lessonParam = searchParams.get('lesson');
-    const tabParam = searchParams.get('tab');
 
     if (lessonParam && !isInitialSyncDone.current) {
       const foundIdx = flatLessons.findIndex(l => String(l.num) === String(lessonParam));
       if (foundIdx !== -1 && foundIdx !== currentFlatIndex) {
         playLesson(foundIdx);
       }
-    }
-
-    if (tabParam && !isInitialSyncDone.current) {
-      if (tabParam === 'code' && splitView !== 'split-code') setSplitView('split-code');
-      else if (splitView !== 'video-only') setSplitView('video-only');
     }
     isInitialSyncDone.current = true;
   }, [flatLessons]);
@@ -61,17 +52,15 @@ export const CourseDetailView = () => {
     if (!currentCourse || !flatLessons[currentFlatIndex]) return;
     const activeLesson = flatLessons[currentFlatIndex];
     const currentLessonParam = searchParams.get('lesson');
-    const currentTabParam = searchParams.get('tab');
+    const hasTabParam = searchParams.has('tab');
 
-    const targetTab = splitView === 'split-code' ? 'code' : 'video';
-
-    if (currentLessonParam !== String(activeLesson.num) || currentTabParam !== targetTab) {
+    if (currentLessonParam !== String(activeLesson.num) || hasTabParam) {
       const nextParams = new URLSearchParams(searchParams);
       nextParams.set('lesson', String(activeLesson.num));
-      nextParams.set('tab', targetTab);
+      nextParams.delete('tab');
       setSearchParams(nextParams, { replace: true });
     }
-  }, [currentCourse?.id, currentFlatIndex, splitView]);
+  }, [currentCourse?.id, currentFlatIndex]);
 
   // Always scroll window to top when course changes (unconditionally declared at top level)
   useEffect(() => {
@@ -87,12 +76,8 @@ export const CourseDetailView = () => {
   const currentLesson = flatLessons[currentFlatIndex] || null;
   const isPdf = currentLesson?.type === 'pdf' || (currentLesson?.url && (currentLesson.url.toLowerCase().includes('.pdf') || currentLesson.url.includes('/unlock/file') || currentLesson.url.includes('drive.google.com')));
 
-  // Code Playground requires full immersion with zero curriculum distraction
-  const isCodePlayground = splitView === 'split-code';
-
   // Determine if curriculum should be visible
   const isCurriculumVisible = useMemo(() => {
-    if (isCodePlayground) return false;
     // On mobile devices (<= 768px), the curriculum is ALWAYS visible below the video (like YouTube playlist)
     if (typeof window !== 'undefined' && window.innerWidth <= 768) {
       return true;
@@ -102,7 +87,7 @@ export const CourseDetailView = () => {
     if (curriculumPreference === 'hidden') return false;
     // Default 'auto': hide while playing, slide back in when paused
     return !isVideoPlaying;
-  }, [isCodePlayground, isCurriculumManualOpen, curriculumPreference, isVideoPlaying]);
+  }, [isCurriculumManualOpen, curriculumPreference, isVideoPlaying]);
 
   // Download particular lecture video with clean title and .mp4 extension
   const handleDownloadVideo = async () => {
@@ -272,6 +257,79 @@ export const CourseDetailView = () => {
     setShowExternalModal(true);
   };
 
+  // Autofocus primary action button when External Player modal opens
+  useEffect(() => {
+    if (showExternalModal && externalCopyBtnRef.current) {
+      externalCopyBtnRef.current.focus();
+    }
+  }, [showExternalModal]);
+
+  // Course-level power-user shortcuts: c (complete), d (sidebar), e (external), / (filter), Shift+N (complete & next), Esc (close modal)
+  useEffect(() => {
+    if (!currentCourse) return;
+
+    const handleCourseKeyDown = (e) => {
+      if (showExternalModal) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setShowExternalModal(false);
+        }
+        return;
+      }
+
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.documentElement.dataset.kbdChord) return;
+      if (document.querySelector('.cmd-backdrop') || document.querySelector('.category-drawer-sidebar.open')) return;
+
+      const lower = e.key.toLowerCase();
+      const activeLesson = flatLessons[currentFlatIndex];
+
+      if (e.key === '/') {
+        e.preventDefault();
+        if (!isCurriculumVisible) {
+          toggleCurriculum(true);
+        }
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('codemoth:focus-curriculum-search'));
+        }, 60);
+      } else if (lower === 'd' && !e.shiftKey) {
+        e.preventDefault();
+        toggleCurriculum();
+      } else if (lower === 'c' && !e.shiftKey && activeLesson) {
+        e.preventDefault();
+        toggleLessonComplete(activeLesson.num);
+      } else if (lower === 'e' && !e.shiftKey && activeLesson && !isPdf && activeLesson.url) {
+        e.preventDefault();
+        handleExternalClick();
+      } else if (lower === 'n' && e.shiftKey && activeLesson) {
+        e.preventDefault();
+        const isDone = (progressData?.[currentCourse.id]?.completedLessons || []).includes(activeLesson.num);
+        if (!isDone) {
+          toggleLessonComplete(activeLesson.num);
+        }
+        nextLesson();
+      }
+    };
+
+    window.addEventListener('keydown', handleCourseKeyDown);
+    return () => window.removeEventListener('keydown', handleCourseKeyDown);
+  }, [
+    currentCourse,
+    flatLessons,
+    currentFlatIndex,
+    showExternalModal,
+    isCurriculumVisible,
+    isPdf,
+    progressData,
+    toggleCurriculum,
+    toggleLessonComplete,
+    nextLesson
+  ]);
+
   if (isLoadingCourse) {
     return (
       <div className="course-detail-skeleton-stage">
@@ -325,7 +383,7 @@ export const CourseDetailView = () => {
           <Icon name="layers" size={36} className="text-dim" style={{ marginBottom: '16px' }} />
           <h2 style={{ fontSize: '20px', marginBottom: '8px', color: 'var(--text-main)' }}>Course Not Selected</h2>
           <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
-            Please select a course from the catalog to view lectures and the interactive editor.
+            Please select a course from the catalog to view lectures.
           </p>
           <button
             onClick={handleBack}
@@ -347,10 +405,11 @@ export const CourseDetailView = () => {
     );
   }
 
-  const isBookmarked = currentLesson && bookmarks.some(
-    b => b.courseId === currentCourse.id && b.lessonNum === currentLesson.num
-  );
-  const isCompleted = currentLesson && progressData[currentCourse.id]?.completedLessons?.includes(currentLesson.num);
+  const completedLessonsList = progressData[currentCourse.id]?.completedLessons || [];
+  const isCompleted = currentLesson && completedLessonsList.includes(currentLesson.num);
+  const completedCount = completedLessonsList.length;
+  const totalLessonsCount = flatLessons.length;
+  const courseProgressPct = totalLessonsCount > 0 ? Math.min(100, Math.round((completedCount / totalLessonsCount) * 100)) : 0;
 
   return (
     <div className="course-view-root">
@@ -361,18 +420,43 @@ export const CourseDetailView = () => {
           <PlayerSplitView />
 
           {/* MINIMALIST LESSON DETAILS & ACTION HUD */}
-          <div className="lesson-action-hud minimalist-hud">
+          <div className="lesson-action-hud minimalist-hud has-course-progress">
+            <div className="hud-course-progress-track" title={`${completedCount} of ${totalLessonsCount} lessons completed (${courseProgressPct}%)`}>
+              <div className="hud-course-progress-fill" style={{ width: `${courseProgressPct}%` }} />
+            </div>
             <div className="lesson-hud-left">
-              <span className="hud-module-tag" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                <Icon name="folder" size={13} />
-                <span>{currentLesson?.sectionTitle || 'Current Module'}</span>
-              </span>
+              <div className="hud-meta-line">
+                <span className="hud-module-tag" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <Icon name="folder" size={13} />
+                  <span>{currentLesson?.sectionTitle || 'Current Module'}</span>
+                </span>
+                {totalLessonsCount > 0 && (
+                  <span className="hud-progress-label">
+                    {completedCount}/{totalLessonsCount} done &bull; {courseProgressPct}%
+                  </span>
+                )}
+              </div>
               <h2 className="hud-lesson-title">
                 {currentLesson ? `${String(currentLesson.num).padStart(2, '0')}. ${currentLesson.title}` : 'Lecture'}
               </h2>
             </div>
 
             <div className="lesson-hud-right">
+              {/* Mark Complete quick action */}
+              {currentLesson && (
+                <button
+                  type="button"
+                  className={`btn-hud-action ${isCompleted ? 'active-check' : ''}`}
+                  onClick={() => {
+                    toggleLessonComplete(currentLesson.num);
+                  }}
+                  title={isCompleted ? 'Mark lecture as incomplete' : 'Mark lecture as completed'}
+                >
+                  <Icon name={isCompleted ? 'check-circle' : 'check'} size={14} />
+                  <span className="desktop-only-inline">{isCompleted ? 'Completed' : 'Complete'}</span>
+                </button>
+              )}
+
               {/* Prev / Next Steppers */}
               <div className="hud-steppers-group">
                 <button
@@ -383,7 +467,7 @@ export const CourseDetailView = () => {
                     playUiClick();
                     prevLesson();
                   }}
-                  title="Previous Lecture"
+                  title="Previous Lecture (Shift+P)"
                 >
                   <Icon name="skip-back" size={13} />
                   <span>Prev</span>
@@ -402,7 +486,7 @@ export const CourseDetailView = () => {
                     }
                     nextLesson();
                   }}
-                  title="Next Lecture"
+                  title="Next Lecture (N)"
                 >
                   <span>Next</span>
                   <Icon name="skip-forward" size={13} />
@@ -414,7 +498,7 @@ export const CourseDetailView = () => {
                 <button
                   className="btn-hud-action desktop-only-action"
                   onClick={handleExternalClick}
-                  title="Run video in external player (VLC, PotPlayer, MPV)"
+                  title="Open this video in VLC, PotPlayer, or MPV"
                 >
                   <Icon name="external-link" size={14} />
                   <span>External</span>
@@ -467,6 +551,7 @@ export const CourseDetailView = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 {/* Method 1: Copy Stream URL */}
                 <button
+                  ref={externalCopyBtnRef}
                   type="button"
                   className="btn-cyber-primary"
                   onClick={handleCopyStreamUrl}
@@ -481,7 +566,7 @@ export const CourseDetailView = () => {
                   }}
                 >
                   <Icon name="copy" size={16} />
-                  <span>Copy Stream URL (Paste in VLC with Ctrl+N)</span>
+                  <span>Copy Stream Link</span>
                 </button>
 
                 {/* Method 2: Launch in VLC */}
@@ -501,7 +586,7 @@ export const CourseDetailView = () => {
                   }}
                 >
                   <Icon name="play" size={14} />
-                  <span>Launch in VLC Media Player Protocol</span>
+                  <span>Open in VLC</span>
                 </button>
 
                 {/* Method 3: Launch in PotPlayer */}
@@ -521,7 +606,7 @@ export const CourseDetailView = () => {
                   }}
                 >
                   <Icon name="play" size={14} />
-                  <span>Launch in PotPlayer Protocol</span>
+                  <span>Open in PotPlayer</span>
                 </button>
 
                 {/* Method 4: Optional .m3u Playlist Download */}
@@ -542,7 +627,7 @@ export const CourseDetailView = () => {
                   }}
                 >
                   <Icon name="download" size={14} />
-                  <span>Download .M3U Playlist File</span>
+                  <span>Download .M3U Playlist</span>
                 </button>
               </div>
             </div>

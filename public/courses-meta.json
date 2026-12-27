@@ -14,7 +14,7 @@
   {
     "id": "plus_library",
     "title": "2. Plus Library",
-    "poster": "/thumbnails/plus_library.png",
+    "poster": "/thumbnails/plus_library.webp",
     "total_lessons": 142,
     "total_sections": 1,
     "language_key": "java",
@@ -26,7 +26,7 @@
   {
     "id": "apna-sigmax",
     "title": "3. SigmaX",
-    "poster": "/thumbnails/apna-sigmax.jpg",
+    "poster": "/thumbnails/apna-sigmax.webp",
     "total_lessons": 354,
     "total_sections": 28,
     "language_key": "javascript",
@@ -38,7 +38,7 @@
   {
     "id": "apna-sigmaprime20",
     "title": "4. Sigma Prime 2.0",
-    "poster": "/thumbnails/apna-sigmaprime20.jpg",
+    "poster": "/thumbnails/apna-sigmaprime20.webp",
     "total_lessons": 623,
     "total_sections": 53,
     "language_key": "python",
@@ -50,7 +50,7 @@
   {
     "id": "sigma_prime",
     "title": "5. Sigma Prime",
-    "poster": "/thumbnails/sigma_prime.jpg",
+    "poster": "/thumbnails/sigma_prime.webp",
     "total_lessons": 782,
     "total_sections": 70,
     "language_key": "python",
@@ -62,7 +62,7 @@
   {
     "id": "sigma_feb_24_development",
     "title": "6. Sigma Feb'24 (Development)",
-    "poster": "/thumbnails/sigma_feb_24_development.jpeg",
+    "poster": "/thumbnails/sigma_feb_24_development.webp",
     "total_lessons": 784,
     "total_sections": 68,
     "language_key": "javascript",
@@ -74,7 +74,7 @@
   {
     "id": "apna-sigma80",
     "title": "7. Sigma 8.0",
-    "poster": "/thumbnails/apna-sigma80.jpg",
+    "poster": "/thumbnails/apna-sigma80.webp",
     "total_lessons": 774,
     "total_sections": 68,
     "language_key": "javascript",
@@ -86,7 +86,7 @@
   {
     "id": "apna-sigma60",
     "title": "8. Sigma 6.0",
-    "poster": "/thumbnails/apna-sigma60.jpg",
+    "poster": "/thumbnails/apna-sigma60.webp",
     "total_lessons": 774,
     "total_sections": 68,
     "language_key": "javascript",
@@ -98,7 +98,7 @@
   {
     "id": "apna-sigma50",
     "title": "9. Sigma 5.0",
-    "poster": "/thumbnails/apna-sigma50.jpg",
+    "poster": "/thumbnails/apna-sigma50.webp",
     "total_lessons": 648,
     "total_sections": 53,
     "language_key": "javascript",
@@ -110,7 +110,7 @@
   {
     "id": "apna-sigma40",
     "title": "10. Sigma 4.0",
-    "poster": "/thumbnails/apna-sigma40.jpg",
+    "poster": "/thumbnails/apna-sigma40.webp",
     "total_lessons": 782,
     "total_sections": 69,
     "language_key": "javascript",
@@ -122,7 +122,7 @@
   {
     "id": "apna-sigma12",
     "title": "11. Sigma 12",
-    "poster": "/thumbnails/apna-sigma12.jpg",
+    "poster": "/thumbnails/apna-sigma12.webp",
     "total_lessons": 731,
     "total_sections": 62,
     "language_key": "javascript",
@@ -134,7 +134,7 @@
   {
     "id": "apna-sigma110",
     "title": "12. Sigma 11.0",
-    "poster": "/thumbnails/apna-sigma110.jpg",
+    "poster": "/thumbnails/apna-sigma110.webp",
     "total_lessons": 629,
     "total_sections": 53,
     "language_key": "javascript",
@@ -146,7 +146,7 @@
   {
     "id": "sigma_10",
     "title": "13. Sigma 10",
-    "poster": "/thumbnails/sigma_10.jpg",
+    "poster": "/thumbnails/sigma_10.webp",
     "total_lessons": 781,
     "total_sections": 70,
     "language_key": "javascript",
@@ -158,7 +158,7 @@
   {
     "id": "prime_aiml_batch",
     "title": "14. Prime AIML Batch",
-    "poster": "/thumbnails/prime_aiml_batch.jpg",
+    "poster": "/thumbnails/prime_aiml_batch.webp",
     "total_lessons": 751,
     "total_sections": 60,
     "language_key": "python",
@@ -170,7 +170,7 @@
   {
     "id": "prime_2_0_aiml_batch",
     "title": "15. Prime 2.0  AIML Batch",
-    "poster": "/thumbnails/prime_2_0_aiml_batch.jpg",
+    "poster": "/thumbnails/prime_2_0_aiml_batch.webp",
     "total_lessons": 623,
     "total_sections": 54,
     "language_key": "python",
@@ -182,7 +182,7 @@
   {
     "id": "delta_feb_24",
     "title": "16. Delta Feb'24",
-    "poster": "/thumbnails/delta_feb_24.png",
+    "poster": "/thumbnails/delta_feb_24.webp",
     "total_lessons": 783,
     "total_sections": 68,
     "language_key": "javascript",
@@ -194,7 +194,7 @@
   {
     "id": "apna-deltaextende",
     "title": "17. Delta Extended",
-    "poster": "/thumbnails/apna-deltaextende.jpeg",
+    "poster": "/thumbnails/apna-deltaextende.webp",
     "total_lessons": 771,
     "total_sections": 66,
     "language_key": "javascript",
@@ -206,7 +206,7 @@
   {
     "id": "delta_batch_3_0",
     "title": "18. Delta Batch 3.0",
-    "poster": "/thumbnails/delta_batch_3_0.jpeg",
+    "poster": "/thumbnails/delta_batch_3_0.webp",
     "total_lessons": 782,
     "total_sections": 68,
     "language_key": "javascript",
@@ -218,7 +218,7 @@
   {
     "id": "delta_batch_2_0",
     "title": "19. Delta Batch 2.0",
-    "poster": "/thumbnails/delta_batch_2_0.png",
+    "poster": "/thumbnails/delta_batch_2_0.webp",
     "total_lessons": 780,
     "total_sections": 68,
     "language_key": "javascript",
@@ -230,7 +230,7 @@
   {
     "id": "delta_9_0",
     "title": "20. Delta 9.0",
-    "poster": "/thumbnails/delta_9_0.jpg",
+    "poster": "/thumbnails/delta_9_0.webp",
     "total_lessons": 453,
     "total_sections": 49,
     "language_key": "javascript",
@@ -242,7 +242,7 @@
   {
     "id": "delta_8_0",
     "title": "21. Delta 8.0",
-    "poster": "/thumbnails/delta_8_0.jpg",
+    "poster": "/thumbnails/delta_8_0.webp",
     "total_lessons": 780,
     "total_sections": 69,
     "language_key": "javascript",
@@ -254,7 +254,7 @@
   {
     "id": "delta_7_0",
     "title": "22. Delta 7.0",
-    "poster": "/thumbnails/delta_7_0.jpg",
+    "poster": "/thumbnails/delta_7_0.webp",
     "total_lessons": 785,
     "total_sections": 70,
     "language_key": "javascript",
@@ -266,7 +266,7 @@
   {
     "id": "delta_6_0",
     "title": "23. Delta 6.0",
-    "poster": "/thumbnails/delta_6_0.jpg",
+    "poster": "/thumbnails/delta_6_0.webp",
     "total_lessons": 774,
     "total_sections": 68,
     "language_key": "javascript",
@@ -278,7 +278,7 @@
   {
     "id": "delta_5_0",
     "title": "24. Delta 5.0",
-    "poster": "/thumbnails/delta_5_0.jpg",
+    "poster": "/thumbnails/delta_5_0.webp",
     "total_lessons": 781,
     "total_sections": 67,
     "language_key": "javascript",
@@ -290,7 +290,7 @@
   {
     "id": "complete_aiml_batch",
     "title": "25. Complete AIML Batch",
-    "poster": "/thumbnails/complete_aiml_batch.jpg",
+    "poster": "/thumbnails/complete_aiml_batch.webp",
     "total_lessons": 726,
     "total_sections": 60,
     "language_key": "python",
@@ -302,7 +302,7 @@
   {
     "id": "c_dsa",
     "title": "26. C++ DSA",
-    "poster": "/thumbnails/c_dsa.png",
+    "poster": "/thumbnails/c_dsa.webp",
     "total_lessons": 308,
     "total_sections": 31,
     "language_key": "cpp",
@@ -314,7 +314,7 @@
   {
     "id": "apna-alphareadyba",
     "title": "27. Alpha Ready (Batch 1)",
-    "poster": "/thumbnails/apna-alphareadyba.jpeg",
+    "poster": "/thumbnails/apna-alphareadyba.webp",
     "total_lessons": 583,
     "total_sections": 49,
     "language_key": "java",
@@ -326,7 +326,7 @@
   {
     "id": "alpha_plus_batch_7_0_java",
     "title": "28. Alpha Plus Batch 7.0 (Java)",
-    "poster": "/thumbnails/alpha_plus_batch_7_0_java.jpg",
+    "poster": "/thumbnails/alpha_plus_batch_7_0_java.webp",
     "total_lessons": 628,
     "total_sections": 52,
     "language_key": "java",
@@ -338,7 +338,7 @@
   {
     "id": "alpha_plus_batch_7_0_c",
     "title": "29. Alpha Plus Batch 7.0 (C++)",
-    "poster": "/thumbnails/alpha_plus_batch_7_0_c.jpg",
+    "poster": "/thumbnails/alpha_plus_batch_7_0_c.webp",
     "total_lessons": 702,
     "total_sections": 56,
     "language_key": "cpp",
@@ -350,7 +350,7 @@
   {
     "id": "alpha_plus_batch_6_0",
     "title": "30. Alpha Plus Batch 6.0",
-    "poster": "/thumbnails/alpha_plus_batch_6_0.jpg",
+    "poster": "/thumbnails/alpha_plus_batch_6_0.webp",
     "total_lessons": 630,
     "total_sections": 52,
     "language_key": "java",
@@ -362,7 +362,7 @@
   {
     "id": "alpha_plus_batch_5_0_c",
     "title": "31. Alpha Plus Batch 5.0 (C++)",
-    "poster": "/thumbnails/alpha_plus_batch_5_0_c.jpg",
+    "poster": "/thumbnails/alpha_plus_batch_5_0_c.webp",
     "total_lessons": 703,
     "total_sections": 56,
     "language_key": "cpp",
@@ -374,7 +374,7 @@
   {
     "id": "alpha_plus_batch_5_0",
     "title": "32. Alpha Plus Batch 5.0",
-    "poster": "/thumbnails/alpha_plus_batch_5_0.jpg",
+    "poster": "/thumbnails/alpha_plus_batch_5_0.webp",
     "total_lessons": 627,
     "total_sections": 52,
     "language_key": "java",
@@ -386,7 +386,7 @@
   {
     "id": "alpha_plus_batch_4_0",
     "title": "33. Alpha Plus Batch 4.0",
-    "poster": "/thumbnails/alpha_plus_batch_4_0.jpg",
+    "poster": "/thumbnails/alpha_plus_batch_4_0.webp",
     "total_lessons": 643,
     "total_sections": 52,
     "language_key": "java",
@@ -398,7 +398,7 @@
   {
     "id": "alpha_plus_batch",
     "title": "34. Alpha Plus Batch",
-    "poster": "/thumbnails/alpha_plus_batch.jpeg",
+    "poster": "/thumbnails/alpha_plus_batch.webp",
     "total_lessons": 643,
     "total_sections": 53,
     "language_key": "java",
@@ -410,7 +410,7 @@
   {
     "id": "apna-alphaextended",
     "title": "35. Alpha Extended",
-    "poster": "/thumbnails/apna-alphaextended.jpeg",
+    "poster": "/thumbnails/apna-alphaextended.webp",
     "total_lessons": 571,
     "total_sections": 47,
     "language_key": "java",
@@ -422,7 +422,7 @@
   {
     "id": "alpha_batch_5_0",
     "title": "36. Alpha Batch 5.0",
-    "poster": "/thumbnails/alpha_batch_5_0.png",
+    "poster": "/thumbnails/alpha_batch_5_0.webp",
     "total_lessons": 584,
     "total_sections": 48,
     "language_key": "java",
@@ -434,7 +434,7 @@
   {
     "id": "alpha_batch_4_0",
     "title": "37. Alpha Batch 4.0",
-    "poster": "/thumbnails/alpha_batch_4_0.jpeg",
+    "poster": "/thumbnails/alpha_batch_4_0.webp",
     "total_lessons": 583,
     "total_sections": 48,
     "language_key": "java",
@@ -446,7 +446,7 @@
   {
     "id": "apna-alphabatch30",
     "title": "38. Alpha Batch 3.0",
-    "poster": "/thumbnails/apna-alphabatch30.jpeg",
+    "poster": "/thumbnails/apna-alphabatch30.webp",
     "total_lessons": 586,
     "total_sections": 48,
     "language_key": "java",
@@ -458,7 +458,7 @@
   {
     "id": "ai_projects_module",
     "title": "39. AI Projects Module",
-    "poster": "/thumbnails/ai_projects_module.jpg",
+    "poster": "/thumbnails/ai_projects_module.webp",
     "total_lessons": 259,
     "total_sections": 1,
     "language_key": "projects",
@@ -470,7 +470,7 @@
   {
     "id": "alpha_plus_8_0_java",
     "title": "40. Alpha Plus 8.0 (Java)",
-    "poster": "/thumbnails/alpha_plus_8_0_java.jpg",
+    "poster": "/thumbnails/alpha_plus_8_0_java.webp",
     "total_lessons": 431,
     "total_sections": 1,
     "language_key": "java",
@@ -482,7 +482,7 @@
   {
     "id": "aptitude_preparation_english",
     "title": "41. Aptitude Preparation (English)",
-    "poster": "/thumbnails/aptitude_preparation_english.jpg",
+    "poster": "/thumbnails/aptitude_preparation_english.webp",
     "total_lessons": 49,
     "total_sections": 1,
     "language_key": "aptitude",
@@ -494,7 +494,7 @@
   {
     "id": "aptitude_preparation_hinglish",
     "title": "42. Aptitude Preparation (Hinglish)",
-    "poster": "/thumbnails/aptitude_preparation_hinglish.jpg",
+    "poster": "/thumbnails/aptitude_preparation_hinglish.webp",
     "total_lessons": 57,
     "total_sections": 1,
     "language_key": "aptitude",
@@ -506,7 +506,7 @@
   {
     "id": "delta_6_0_live_session_recordings",
     "title": "43. Delta 6.0 (Live Session Recordings)",
-    "poster": "/thumbnails/delta_6_0_live_session_recordings.jpg",
+    "poster": "/thumbnails/delta_6_0_live_session_recordings.webp",
     "total_lessons": 7,
     "total_sections": 1,
     "language_key": "javascript",
@@ -518,7 +518,7 @@
   {
     "id": "prime_3_0_aiml_batch",
     "title": "44. Prime 3.0  AIML Batch",
-    "poster": "/thumbnails/prime_3_0_aiml_batch.jpg",
+    "poster": "/thumbnails/prime_3_0_aiml_batch.webp",
     "total_lessons": 187,
     "total_sections": 1,
     "language_key": "python",
@@ -530,7 +530,7 @@
   {
     "id": "sigma_10_dsa_with_c",
     "title": "45. Sigma 10 (DSA with C++)",
-    "poster": "/thumbnails/sigma_10_dsa_with_c.jpg",
+    "poster": "/thumbnails/sigma_10_dsa_with_c.webp",
     "total_lessons": 647,
     "total_sections": 54,
     "language_key": "cpp",
@@ -542,7 +542,7 @@
   {
     "id": "sigma_10_dsa_with_java",
     "title": "46. Sigma 10 (DSA with Java)",
-    "poster": "/thumbnails/sigma_10_dsa_with_java.jpg",
+    "poster": "/thumbnails/sigma_10_dsa_with_java.webp",
     "total_lessons": 576,
     "total_sections": 1,
     "language_key": "java",
@@ -554,7 +554,7 @@
   {
     "id": "sigma_10_live_session_recordings",
     "title": "47. Sigma 10 (Live Session Recordings)",
-    "poster": "/thumbnails/sigma_10_live_session_recordings.jpg",
+    "poster": "/thumbnails/sigma_10_live_session_recordings.webp",
     "total_lessons": 102,
     "total_sections": 1,
     "language_key": "cpp",
@@ -566,7 +566,7 @@
   {
     "id": "sigma_11_dsa_with_c",
     "title": "48. Sigma 11 (DSA with C++)",
-    "poster": "/thumbnails/sigma_11_dsa_with_c.jpg",
+    "poster": "/thumbnails/sigma_11_dsa_with_c.webp",
     "total_lessons": 699,
     "total_sections": 1,
     "language_key": "cpp",
@@ -578,7 +578,7 @@
   {
     "id": "sigma_11_web_development",
     "title": "49. Sigma 11 (Web Development)",
-    "poster": "/thumbnails/sigma_11_web_development.jpg",
+    "poster": "/thumbnails/sigma_11_web_development.webp",
     "total_lessons": 775,
     "total_sections": 1,
     "language_key": "javascript",
@@ -590,7 +590,7 @@
   {
     "id": "sigma_3_0_development",
     "title": "50. Sigma 3.0 (Development)",
-    "poster": "/thumbnails/sigma_3_0_development.jpg",
+    "poster": "/thumbnails/sigma_3_0_development.webp",
     "total_lessons": 775,
     "total_sections": 1,
     "language_key": "javascript",
@@ -602,7 +602,7 @@
   {
     "id": "sigma_5_development",
     "title": "51. Sigma 5 (Development)",
-    "poster": "/thumbnails/sigma_5_development.jpg",
+    "poster": "/thumbnails/sigma_5_development.webp",
     "total_lessons": 775,
     "total_sections": 1,
     "language_key": "javascript",
@@ -614,7 +614,7 @@
   {
     "id": "sigma_6_0_dsa",
     "title": "52. Sigma 6.0 (DSA)",
-    "poster": "/thumbnails/sigma_6_0_dsa.jpg",
+    "poster": "/thumbnails/sigma_6_0_dsa.webp",
     "total_lessons": 576,
     "total_sections": 1,
     "language_key": "cpp",
@@ -626,7 +626,7 @@
   {
     "id": "sigma_6_0_live_recordings",
     "title": "53. Sigma 6.0 (Live Recordings)",
-    "poster": "/thumbnails/sigma_6_0_live_recordings.jpg",
+    "poster": "/thumbnails/sigma_6_0_live_recordings.webp",
     "total_lessons": 60,
     "total_sections": 1,
     "language_key": "cpp",
@@ -638,7 +638,7 @@
   {
     "id": "sigma_7_web_development",
     "title": "54. Sigma 7 (Web Development)",
-    "poster": "/thumbnails/sigma_7_web_development.jpg",
+    "poster": "/thumbnails/sigma_7_web_development.webp",
     "total_lessons": 775,
     "total_sections": 1,
     "language_key": "javascript",
@@ -650,7 +650,7 @@
   {
     "id": "sigma_7_0_c_dsa",
     "title": "55. Sigma 7.0 (C++ DSA)",
-    "poster": "/thumbnails/sigma_7_0_c_dsa.jpg",
+    "poster": "/thumbnails/sigma_7_0_c_dsa.webp",
     "total_lessons": 646,
     "total_sections": 54,
     "language_key": "cpp",
@@ -662,7 +662,7 @@
   {
     "id": "sigma_7_0_live_sessions",
     "title": "56. Sigma 7.0 (Live Sessions)",
-    "poster": "/thumbnails/sigma_7_0_live_sessions.jpg",
+    "poster": "/thumbnails/sigma_7_0_live_sessions.webp",
     "total_lessons": 108,
     "total_sections": 1,
     "language_key": "cpp",
@@ -674,7 +674,7 @@
   {
     "id": "sigma_7_0",
     "title": "57. Sigma 7.0",
-    "poster": "/thumbnails/sigma_7_0.jpg",
+    "poster": "/thumbnails/sigma_7_0.webp",
     "total_lessons": 580,
     "total_sections": 1,
     "language_key": "cpp",
@@ -686,7 +686,7 @@
   {
     "id": "sigma_8_0_dsa_with_c",
     "title": "58. Sigma 8.0 (DSA with C++)",
-    "poster": "/thumbnails/sigma_8_0_dsa_with_c.jpg",
+    "poster": "/thumbnails/sigma_8_0_dsa_with_c.webp",
     "total_lessons": 646,
     "total_sections": 54,
     "language_key": "cpp",
@@ -698,7 +698,7 @@
   {
     "id": "sigma_8_0_dsa_with_java",
     "title": "59. Sigma 8.0 (DSA with Java)",
-    "poster": "/thumbnails/sigma_8_0_dsa_with_java.jpg",
+    "poster": "/thumbnails/sigma_8_0_dsa_with_java.webp",
     "total_lessons": 576,
     "total_sections": 1,
     "language_key": "java",
@@ -710,7 +710,7 @@
   {
     "id": "sigma_8_0_live_session_recordings",
     "title": "60. Sigma 8.0 (Live Session Recordings)",
-    "poster": "/thumbnails/sigma_8_0_live_session_recordings.jpg",
+    "poster": "/thumbnails/sigma_8_0_live_session_recordings.webp",
     "total_lessons": 109,
     "total_sections": 1,
     "language_key": "cpp",
@@ -722,7 +722,7 @@
   {
     "id": "sigma_9_web_development",
     "title": "61. Sigma 9 (Web Development)",
-    "poster": "/thumbnails/sigma_9_web_development.jpg",
+    "poster": "/thumbnails/sigma_9_web_development.webp",
     "total_lessons": 775,
     "total_sections": 1,
     "language_key": "javascript",
@@ -734,7 +734,7 @@
   {
     "id": "sigma_9_0_c_dsa",
     "title": "62. Sigma 9.0 (C++ DSA)",
-    "poster": "/thumbnails/sigma_9_0_c_dsa.jpg",
+    "poster": "/thumbnails/sigma_9_0_c_dsa.webp",
     "total_lessons": 649,
     "total_sections": 1,
     "language_key": "cpp",
@@ -746,7 +746,7 @@
   {
     "id": "sigma_9_0_live_session_recordings",
     "title": "63. Sigma 9.0 (Live Session Recordings)",
-    "poster": "/thumbnails/sigma_9_0_live_session_recordings.jpg",
+    "poster": "/thumbnails/sigma_9_0_live_session_recordings.webp",
     "total_lessons": 106,
     "total_sections": 1,
     "language_key": "cpp",
@@ -758,7 +758,7 @@
   {
     "id": "sigma_9_0",
     "title": "64. Sigma 9.0",
-    "poster": "/thumbnails/sigma_9_0.jpg",
+    "poster": "/thumbnails/sigma_9_0.webp",
     "total_lessons": 579,
     "total_sections": 1,
     "language_key": "cpp",

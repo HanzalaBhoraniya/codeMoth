@@ -10,13 +10,12 @@ export const CurriculumSidebar = () => {
     currentFlatIndex,
     playLesson,
     progressData,
-    bookmarks,
     toggleLessonComplete,
     toggleModuleComplete
   } = useCourse();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterMode, setFilterMode] = useState('all'); // 'all' | 'videos' | 'pdfs' | 'unwatched' | 'bookmarked'
+  const [filterMode, setFilterMode] = useState('all'); // 'all' | 'videos' | 'pdfs' | 'unwatched'
   const [showJumpPill, setShowJumpPill] = useState(false);
 
   const activeSectionIndex = flatLessons[currentFlatIndex]?.sectionIndex ?? 0;
@@ -24,6 +23,19 @@ export const CurriculumSidebar = () => {
   
   const activeLessonRef = useRef(null);
   const scrollContainerRef = useRef(null);
+  const curriculumSearchRef = useRef(null);
+
+  // Allow pressing '/' anywhere on a course page to jump straight to curriculum search
+  useEffect(() => {
+    const handleFocusCurriculumSearch = () => {
+      if (curriculumSearchRef.current) {
+        curriculumSearchRef.current.focus();
+        curriculumSearchRef.current.select();
+      }
+    };
+    window.addEventListener('codemoth:focus-curriculum-search', handleFocusCurriculumSearch);
+    return () => window.removeEventListener('codemoth:focus-curriculum-search', handleFocusCurriculumSearch);
+  }, []);
 
   // When active lesson changes, ensure its section is open and auto-center it
   useEffect(() => {
@@ -114,19 +126,18 @@ export const CurriculumSidebar = () => {
   }, [currentCourse, progressData]);
   const completedSet = useMemo(() => new Set(completedList), [completedList]);
 
-  // Bookmarked lessons set for O(1) lookups
-  const bookmarkedSet = useMemo(() => {
-    const set = new Set();
-    (bookmarks || []).forEach(b => {
-      if (b.courseId === currentCourse?.id) set.add(b.lessonNum);
-    });
-    return set;
-  }, [bookmarks, currentCourse]);
-
   // Total course completion stats
   const totalLessonsCount = flatLessons.length;
   const totalCompletedCount = flatLessons.filter(l => completedSet.has(l.num)).length;
   const completionPercent = totalLessonsCount > 0 ? Math.round((totalCompletedCount / totalLessonsCount) * 100) : 0;
+
+  const lessonIndexMap = useMemo(() => {
+    const map = new Map();
+    flatLessons.forEach((fl, idx) => {
+      map.set(fl.num, idx);
+    });
+    return map;
+  }, [flatLessons]);
 
   const currentLessonNum = flatLessons[currentFlatIndex]?.num;
 
@@ -152,10 +163,22 @@ export const CurriculumSidebar = () => {
         <div className="curriculum-search-bar">
           <Icon name="search" size={14} className="search-icon-dim" />
           <input
+            ref={curriculumSearchRef}
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter lectures by title..."
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                const firstRow = scrollContainerRef.current?.querySelector('[data-kbd-lesson="true"]');
+                if (firstRow) firstRow.focus();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                if (searchQuery) setSearchQuery('');
+                e.currentTarget.blur();
+              }
+            }}
+            placeholder="Filter lectures... (press /)"
             className="curriculum-search-input"
           />
           {searchQuery && (
@@ -165,14 +188,13 @@ export const CurriculumSidebar = () => {
           )}
         </div>
 
-        {/* QUICK FILTER PILLS (All, Videos, PDFs, Unwatched, Bookmarked) */}
+        {/* QUICK FILTER PILLS (All, Videos, PDFs, Unwatched) */}
         <div className="curriculum-filter-pills-row">
           {[
             { key: 'all', label: 'All' },
             { key: 'videos', label: 'Videos' },
             { key: 'pdfs', label: 'PDFs' },
-            { key: 'unwatched', label: 'Unwatched' },
-            { key: 'bookmarked', label: 'Bookmarked' }
+            { key: 'unwatched', label: 'Unwatched' }
           ].map(p => (
             <button
               key={p.key}
@@ -210,8 +232,6 @@ export const CurriculumSidebar = () => {
             visibleLessons = visibleLessons.filter(l => l.type === 'pdf');
           } else if (filterMode === 'unwatched') {
             visibleLessons = visibleLessons.filter(l => !completedSet.has(l.num));
-          } else if (filterMode === 'bookmarked') {
-            visibleLessons = visibleLessons.filter(l => bookmarkedSet.has(l.num));
           }
 
           if (visibleLessons.length === 0 && (searchQuery.trim() || filterMode !== 'all')) {
@@ -232,7 +252,19 @@ export const CurriculumSidebar = () => {
           return (
             <div key={sIdx} className={`curriculum-section-block ${isOpen ? 'open' : 'closed'}`}>
               {/* STICKY SECTION HEADER WITH MINI PROGRESS RING */}
-              <div className="section-block-header sticky-module-header" onClick={() => toggleSection(sIdx)}>
+              <div
+                className="section-block-header sticky-module-header"
+                role="button"
+                tabIndex={0}
+                onClick={() => toggleSection(sIdx)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    toggleSection(sIdx);
+                  }
+                }}
+              >
                 <div className="section-block-title-row">
                   <Icon name="chevron-down" size={13} className={`chevron-indicator ${isOpen ? 'rotate' : ''}`} />
                   <span className="section-title-text" title={sec.title}>
@@ -278,18 +310,40 @@ export const CurriculumSidebar = () => {
               {isOpen && (
                 <ul className="section-lessons-list">
                   {visibleLessons.map((lesson) => {
-                    const fIdx = flatLessons.findIndex(fl => fl.num === lesson.num);
+                    const fIdx = lessonIndexMap.get(lesson.num) ?? -1;
                     const isActive = fIdx === currentFlatIndex;
                     const isDone = completedSet.has(lesson.num);
                     const isPdf = lesson.type === 'pdf';
-                    const isBookmarked = bookmarkedSet.has(lesson.num);
 
                     return (
                       <li
                         key={lesson.num}
                         ref={isActive ? activeLessonRef : null}
                         className={`lesson-row-item ${isActive ? 'active' : ''} ${isDone ? 'done' : ''}`}
+                        role="button"
+                        tabIndex={0}
+                        data-kbd-lesson="true"
                         onClick={() => fIdx !== -1 && playLesson(fIdx)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (fIdx !== -1) playLesson(fIdx);
+                          } else if (e.key === 'ArrowDown' || e.key.toLowerCase() === 'j') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const rows = Array.from(scrollContainerRef.current?.querySelectorAll('[data-kbd-lesson="true"]') || []);
+                            const nextRow = rows[rows.indexOf(e.currentTarget) + 1];
+                            if (nextRow) nextRow.focus();
+                          } else if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'k') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const rows = Array.from(scrollContainerRef.current?.querySelectorAll('[data-kbd-lesson="true"]') || []);
+                            const prevIdx = rows.indexOf(e.currentTarget) - 1;
+                            if (prevIdx >= 0 && rows[prevIdx]) rows[prevIdx].focus();
+                            else curriculumSearchRef.current?.focus();
+                          }
+                        }}
                       >
                         {/* Checkbox for Completion */}
                         <button
@@ -312,13 +366,6 @@ export const CurriculumSidebar = () => {
                         <span className="lesson-name-text" title={lesson.title}>
                           {lesson.title}
                         </span>
-
-                        {/* Bookmarked Star Indicator */}
-                        {isBookmarked && (
-                          <span className="lesson-bookmark-indicator" title="Bookmarked" style={{ display: 'inline-flex', alignItems: 'center' }}>
-                            <Icon name="star" size={11} filled className="text-amber" />
-                          </span>
-                        )}
 
                         {/* Type Tag (Only show PDF badge if applicable) */}
                         {isPdf && (

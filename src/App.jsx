@@ -1,20 +1,21 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useParams, useLocation, useNavigate } from 'react-router-dom';
 import { CourseProvider, useCourse } from './context/CourseContext';
 import { HamburgerMenu } from './Components/Navigation/HamburgerMenu';
 import { HeroBanner } from './Components/Catalog/HeroBanner';
 import { CourseGrid } from './Components/Catalog/CourseGrid';
-import { CourseDetailView } from './Components/Course/CourseDetailView';
-import { SettingsView } from './Components/Settings/SettingsView';
-import { KeyboardShortcutsView } from './Components/Shortcuts/KeyboardShortcutsView';
-import { CommandPalette } from './Components/Search/CommandPalette';
 import { Toast } from './Components/Common/Toast';
 import { ErrorBoundary } from './Components/Common/ErrorBoundary';
 import { Icon } from './Components/Common/Icons';
-import { SupportModal } from './Components/Common/SupportModal';
-import { playUiClick } from './utils/audio';
+import { KeyboardController } from './Components/Common/KeyboardController';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
+
+const CourseDetailView = lazy(() => import('./Components/Course/CourseDetailView').then(m => ({ default: m.CourseDetailView })));
+const SettingsView = lazy(() => import('./Components/Settings/SettingsView').then(m => ({ default: m.SettingsView })));
+const KeyboardShortcutsView = lazy(() => import('./Components/Shortcuts/KeyboardShortcutsView').then(m => ({ default: m.KeyboardShortcutsView })));
+const CommandPalette = lazy(() => import('./Components/Search/CommandPalette').then(m => ({ default: m.CommandPalette })));
+const SupportModal = lazy(() => import('./Components/Common/SupportModal').then(m => ({ default: m.SupportModal })));
 
 function formatPipTime(seconds) {
   if (!seconds || isNaN(seconds)) return '00:00';
@@ -261,13 +262,12 @@ function FloatingPiPPlayer() {
 function CatalogView() {
   const { categoryKey } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const { selectedCategory, setSelectedCategory, currentCourse, closeCourse, setIsSupportModalOpen } = useCourse();
 
   // Synchronize category state with current URL route
   useEffect(() => {
-    if (location.pathname === '/saved') {
-      if (selectedCategory !== 'saved') setSelectedCategory('saved');
-    } else if (categoryKey) {
+    if (categoryKey) {
       if (selectedCategory !== categoryKey) setSelectedCategory(categoryKey);
     } else if (location.pathname === '/') {
       if (selectedCategory !== 'all') setSelectedCategory('all');
@@ -315,12 +315,21 @@ function CatalogView() {
             type="button"
             className="footer-link-btn"
             onClick={() => {
-              playUiClick();
               setIsSupportModalOpen(true);
             }}
           >
             <Icon name="donate" size={13} />
             <span>Support</span>
+          </button>
+          <span className="footer-sep desktop-only-inline">·</span>
+          <button
+            type="button"
+            className="footer-link-btn desktop-only-inline"
+            onClick={() => navigate('/shortcuts')}
+            title="Keyboard shortcuts (?)"
+          >
+            <Icon name="keyboard" size={13} />
+            <span>Shortcuts (?)</span>
           </button>
         </div>
       </footer>
@@ -345,35 +354,49 @@ function CourseRouteView() {
   );
 }
 
+function RouteFallback() {
+  return (
+    <div style={{ minHeight: '50vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div className="pip-spinner-ring" />
+    </div>
+  );
+}
+
 function AppContent() {
+  const { isCmdOpen, isSupportModalOpen } = useCourse();
   return (
     <div className="app-layout-root">
-      {/* Pure High-Performance CSS Grid Background & Ambient Lighting */}
-      <div className="bg-grid-overlay" />
-      <div className="bg-ambient-orb orb-primary" />
-      <div className="bg-ambient-orb orb-secondary" />
-
       {/* FLOATING TOP-LEFT HAMBURGER & CATEGORY DRAWER */}
       <HamburgerMenu />
 
       {/* MAIN VIEWPORT WITH CLIENT-SIDE FRONTEND ROUTING */}
       <main className="main-viewport-content full-width">
-        <Routes>
-          <Route path="/" element={<CatalogView />} />
-          <Route path="/category/:categoryKey" element={<CatalogView />} />
-          <Route path="/saved" element={<CatalogView />} />
-          <Route path="/settings" element={<SettingsView />} />
-          <Route path="/shortcuts" element={<KeyboardShortcutsView />} />
-          <Route path="/course/:courseId" element={<CourseRouteView />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route path="/" element={<CatalogView />} />
+            <Route path="/category/:categoryKey" element={<CatalogView />} />
+            <Route path="/settings" element={<SettingsView />} />
+            <Route path="/shortcuts" element={<KeyboardShortcutsView />} />
+            <Route path="/course/:courseId" element={<CourseRouteView />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </main>
 
-      {/* FLOATING MODALS & OVERLAYS */}
-      <CommandPalette />
+      {/* FLOATING MODALS & OVERLAYS (LAZY-MOUNTED ON DEMAND) */}
+      {isCmdOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette />
+        </Suspense>
+      )}
       <Toast />
       <FloatingPiPPlayer />
-      <SupportModal />
+      <KeyboardController />
+      {isSupportModalOpen && (
+        <Suspense fallback={null}>
+          <SupportModal />
+        </Suspense>
+      )}
 
       {/* VERCEL REAL-TIME ANALYTICS & SPEED INSIGHTS TRACKING */}
       <Analytics />

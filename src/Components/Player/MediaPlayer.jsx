@@ -16,8 +16,6 @@ export const MediaPlayer = () => {
     setAudioBoost,
     isTheaterMode,
     setIsTheaterMode,
-    toggleBookmark,
-    bookmarks,
     currentCourse,
     toggleLessonComplete,
     progressData,
@@ -48,6 +46,7 @@ export const MediaPlayer = () => {
   const [streamInterrupted, setStreamInterrupted] = useState(null);
   const [previewLoaded, setPreviewLoaded] = useState(false);
   const [previewError, setPreviewError] = useState(false);
+  const [videoElementKey, setVideoElementKey] = useState(0);
 
   // Only disable hover scrub preview if the device strictly lacks hover capability (pure touch devices)
   const isTouchOnlyDevice = typeof window !== 'undefined' &&
@@ -105,14 +104,7 @@ export const MediaPlayer = () => {
       video.removeEventListener('enterpictureinpicture', onEnterPiP);
       video.removeEventListener('leavepictureinpicture', onLeavePiP);
     };
-  }, []);
-
-  // Is current lecture bookmarked
-  const isBookmarked = useMemo(() => {
-    return (bookmarks || []).some(
-      b => b.courseId === currentCourse?.id && (b.num === lesson?.num || b.lessonNum === lesson?.num)
-    );
-  }, [bookmarks, currentCourse, lesson]);
+  }, [videoElementKey]);
 
   // Automatic completion when advancing to next lesson
   const handleNextWithComplete = useCallback(() => {
@@ -212,9 +204,9 @@ export const MediaPlayer = () => {
   // Video Stream URL
   const videoSrc = lesson?.url || '';
 
-  // Ambient Lighting (Ambilight Canvas - Ultra-lightweight & Disabled on Mobile to save GPU/Battery)
+  // Ambient Lighting (Ambilight Canvas - Ultra-lightweight, event-driven & disabled on mobile)
   useEffect(() => {
-    let animId;
+    let animId = null;
     const canvas = canvasRef.current;
     const video = videoRef.current;
     if (!canvas || !video) return;
@@ -227,30 +219,69 @@ export const MediaPlayer = () => {
     if (!ctx) return;
 
     let lastDraw = 0;
+    const stopLoop = () => {
+      if (animId !== null) {
+        cancelAnimationFrame(animId);
+        animId = null;
+      }
+    };
+
+    const canRun = () =>
+      !document.hidden &&
+      !document.fullscreenElement &&
+      video &&
+      !video.paused &&
+      !video.ended;
+
     const renderAmbilight = (timestamp) => {
-      // Throttle desktop updates to ~12fps (80ms) - ambilight only needs gentle smooth color changes
-      if (timestamp - lastDraw >= 80) {
+      if (!canRun()) {
+        animId = null;
+        return;
+      }
+      // Throttle desktop updates to ~10fps (100ms) - ambilight only needs smooth color shifts
+      if (timestamp - lastDraw >= 100 && video.readyState >= 2) {
         lastDraw = timestamp;
-        if (!document.hidden && !document.fullscreenElement && video && !video.paused && !video.ended && video.readyState >= 2) {
-          try {
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          } catch (e) {}
-        }
+        try {
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        } catch (e) {}
       }
       animId = requestAnimationFrame(renderAmbilight);
     };
 
-    animId = requestAnimationFrame(renderAmbilight);
-    return () => cancelAnimationFrame(animId);
-  }, [isTouchOnlyDevice]);
+    const syncLoop = () => {
+      if (canRun()) {
+        if (animId === null) {
+          animId = requestAnimationFrame(renderAmbilight);
+        }
+      } else {
+        stopLoop();
+      }
+    };
 
-  // Sync Audio Booster with Web Audio API (only attached when boost > 1.0x to preserve native audio)
+    video.addEventListener('play', syncLoop);
+    video.addEventListener('pause', stopLoop);
+    video.addEventListener('ended', stopLoop);
+    document.addEventListener('visibilitychange', syncLoop);
+    document.addEventListener('fullscreenchange', syncLoop);
+    syncLoop();
+
+    return () => {
+      stopLoop();
+      video.removeEventListener('play', syncLoop);
+      video.removeEventListener('pause', stopLoop);
+      video.removeEventListener('ended', stopLoop);
+      document.removeEventListener('visibilitychange', syncLoop);
+      document.removeEventListener('fullscreenchange', syncLoop);
+    };
+  }, [isTouchOnlyDevice, videoElementKey]);
+
+  // Sync Audio Booster with Web Audio API (leaves untouched elements native at 1.0x, resets gain when lowered back to 1.0x)
   useEffect(() => {
     const video = videoRef.current;
-    if (video && audioBoost > 1.01) {
+    if (video) {
       setupAudioBooster(video, audioBoost);
     }
-  }, [audioBoost]);
+  }, [audioBoost, videoElementKey]);
 
   // Load and apply playback speed
   useEffect(() => {
@@ -322,7 +353,7 @@ export const MediaPlayer = () => {
         });
       }
     }
-  }, [videoSrc, shouldAutoplayVideo, playbackSpeed, flushPendingSave]);
+  }, [videoSrc, shouldAutoplayVideo, playbackSpeed, flushPendingSave, videoElementKey]);
 
   // Clean up timers & RAF on unmount
   useEffect(() => {
@@ -422,10 +453,12 @@ export const MediaPlayer = () => {
     const video = videoRef.current;
     if (video && video.hasAttribute('crossorigin')) {
       console.warn('CORS media playback error, retrying without crossorigin attribute...');
-      video.removeAttribute('crossorigin');
-      video.src = videoSrc;
-      video.load();
-      if (shouldAutoplayVideo) video.play().catch(() => {});
+      prevVideoSrcRef.current = null;
+      setAudioBoost(1.0);
+      setVideoElementKey((k) => k + 1);
+      if (showToast) {
+        showToast('Audio boost disabled for this stream (CORS not supported)');
+      }
       return;
     }
     console.warn('Video element playback error:', e);
@@ -874,6 +907,25 @@ export const MediaPlayer = () => {
         return;
       }
 
+      // Never intercept keys when a modal, command palette, navigation drawer, or g-chord is active
+      if (
+        document.documentElement.dataset.kbdChord ||
+        document.querySelector('.cmd-backdrop') ||
+        document.querySelector('.category-drawer-sidebar.open') ||
+        document.querySelector('.modal-backdrop-cyber')
+      ) {
+        return;
+      }
+
+      // Let focused curriculum items/module headers handle their own navigation & activation keys
+      const activeEl = document.activeElement;
+      if (
+        activeEl?.closest?.('[data-kbd-lesson="true"], .section-block-header') &&
+        ['arrowup', 'arrowdown', 'j', 'k', ' ', 'enter'].includes(e.key.toLowerCase())
+      ) {
+        return;
+      }
+
       // Ignore player shortcuts if browser/OS modifier keys are held (Ctrl, Cmd/Meta, Alt)
       // This prevents hijacking browser shortcuts like Ctrl+L (focus address bar), Ctrl+K, Ctrl+J, Ctrl+T, etc.
       if (e.ctrlKey || e.metaKey || e.altKey) {
@@ -934,7 +986,11 @@ export const MediaPlayer = () => {
           break;
         case 'p':
           e.preventDefault();
-          togglePiP();
+          if (e.shiftKey) {
+            prevLesson();
+          } else {
+            togglePiP();
+          }
           break;
         case '[':
         case '<':
@@ -966,7 +1022,7 @@ export const MediaPlayer = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePlay, seekRelative, toggleMute, toggleFullscreen, togglePiP, handleSpeedChange, playbackSpeed, nextLesson, setIsTheaterMode, seekStepSeconds]);
+  }, [togglePlay, seekRelative, toggleMute, toggleFullscreen, togglePiP, handleSpeedChange, playbackSpeed, nextLesson, prevLesson, setIsTheaterMode, seekStepSeconds]);
 
   // Sleep Timer countdown
   useEffect(() => {
@@ -1015,6 +1071,7 @@ export const MediaPlayer = () => {
 
       {/* 2. MAIN HTML5 VIDEO */}
       <video
+        key={videoElementKey}
         ref={videoRef}
         className="main-cinema-video"
         playsInline
@@ -1224,22 +1281,6 @@ export const MediaPlayer = () => {
           </div>
 
           <div className="top-actions-group">
-            {/* Bookmark Icon (Left of Settings Icon, Clean Bare Icon, NO BG DIV) */}
-            <button
-              type="button"
-              className={`ctrl-btn-top btn-player-top-action ${isBookmarked ? 'active-heart' : ''}`}
-              title={isBookmarked ? 'Saved in Bookmarks' : 'Bookmark Lecture'}
-              aria-label="Bookmark"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                playUiClick();
-                if (lesson) toggleBookmark(lesson);
-              }}
-            >
-              <Icon name="heart" size={19} filled={isBookmarked} />
-            </button>
-
             {/* Settings Gear (Clean Bare Icon, NO BG DIV) */}
             <button
               type="button"

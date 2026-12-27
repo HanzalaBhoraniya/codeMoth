@@ -3,10 +3,11 @@ let coursesMetaCache = null;
 const courseDetailsCache = new Map();
 
 // Load cached courses-meta from memory/localStorage for zero-latency instantaneous boot
+const COURSES_META_CACHE_KEY = 'unlocked_courses_meta_v4';
 export function getInstantCoursesMeta() {
   if (coursesMetaCache && coursesMetaCache.length > 0) return coursesMetaCache;
   try {
-    const raw = localStorage.getItem('unlocked_courses_meta_v3');
+    const raw = localStorage.getItem(COURSES_META_CACHE_KEY);
     if (raw) {
       coursesMetaCache = JSON.parse(raw);
       return coursesMetaCache;
@@ -27,7 +28,8 @@ export async function fetchCoursesMeta() {
       const scheduleWrite = window.requestIdleCallback || ((cb) => setTimeout(cb, 1200));
       scheduleWrite(() => {
         try {
-          localStorage.setItem('unlocked_courses_meta_v3', JSON.stringify(data));
+          localStorage.removeItem('unlocked_courses_meta_v3');
+          localStorage.setItem(COURSES_META_CACHE_KEY, JSON.stringify(data));
         } catch (_) {}
       });
     }
@@ -54,20 +56,29 @@ export async function fetchCourseById(courseId) {
   }
 }
 
-// Full courses search across all 36,000+ lessons
+// Slim lecture search index across all 36,000+ lessons (no video URLs)
 let fullCoursesIndex = null;
+let fullCoursesIndexPromise = null;
 export async function getFullSearchIndex() {
   if (fullCoursesIndex) return fullCoursesIndex;
-  try {
-    const res = await fetch('/courses-full.json');
-    if (!res.ok) return [];
-    const data = await res.json();
-    fullCoursesIndex = data;
-    return data;
-  } catch (e) {
-    console.warn('Full index not loaded:', e);
-    return [];
-  }
+  if (fullCoursesIndexPromise) return fullCoursesIndexPromise;
+  fullCoursesIndexPromise = fetch('/search-index.json')
+    .then(res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then(data => {
+      fullCoursesIndex = data;
+      return data;
+    })
+    .catch(e => {
+      console.warn('Search index not loaded:', e);
+      return [];
+    })
+    .finally(() => {
+      fullCoursesIndexPromise = null;
+    });
+  return fullCoursesIndexPromise;
 }
 
 // Progress & Storage Utilities
@@ -83,6 +94,7 @@ export function getStoredTheme() {
 
 export function saveStoredTheme(theme) {
   try {
+    localStorage.setItem('unlocked_theme', theme);
     localStorage.setItem(`${STORAGE_PREFIX}theme`, theme);
     document.documentElement.setAttribute('data-theme', theme);
   } catch (e) {}
@@ -207,22 +219,6 @@ export function saveStoredBatchLastWatched(courseId, flatIndex) {
     const map = raw ? JSON.parse(raw) : {};
     map[courseId] = flatIndex;
     localStorage.setItem('unlocked_batch_last_watched', JSON.stringify(map));
-  } catch (e) {}
-}
-
-// Bookmarks & Favorites
-export function getStoredBookmarks() {
-  try {
-    const val = localStorage.getItem(`${STORAGE_PREFIX}bookmarks`);
-    return val ? JSON.parse(val) : [];
-  } catch (e) {
-    return [];
-  }
-}
-
-export function saveStoredBookmarks(bookmarks) {
-  try {
-    localStorage.setItem(`${STORAGE_PREFIX}bookmarks`, JSON.stringify(bookmarks));
   } catch (e) {}
 }
 
@@ -390,23 +386,21 @@ export function getContinueLearningList() {
 export function exportBackupData() {
   try {
     const backup = {
-      app: 'Unlocked World',
+      app: 'CodeMoth',
       version: 1,
       exportedAt: new Date().toISOString(),
       data: {
         progress: JSON.parse(localStorage.getItem(`${STORAGE_PREFIX}progress`) || '{}'),
-        bookmarks: JSON.parse(localStorage.getItem(`${STORAGE_PREFIX}bookmarks`) || '[]'),
         notes: JSON.parse(localStorage.getItem(`${STORAGE_PREFIX}notes`) || '{}'),
         batchLastWatched: JSON.parse(localStorage.getItem('unlocked_batch_last_watched') || '{}'),
         playbackSessions: JSON.parse(localStorage.getItem(PLAYBACK_SESSIONS_KEY) || '{}'),
         resume: JSON.parse(localStorage.getItem(`${STORAGE_PREFIX}resume`) || 'null'),
         settings: {
-          theme: localStorage.getItem('unlocked_theme') || 'obsidian',
+          theme: localStorage.getItem('unlocked_theme') || 'cyber-amber',
           isAutoTheme: localStorage.getItem('unlocked_auto_theme') !== 'false',
           curriculumPreference: localStorage.getItem('unlocked_curriculum_pref') || 'always',
           autoAdvance: localStorage.getItem('unlocked_auto_advance') !== 'false',
           seekStepSeconds: parseInt(localStorage.getItem('unlocked_seek_step') || '5', 10) || 5,
-          soundOn: localStorage.getItem('apna_sound_effects') !== 'false',
           playbackSpeed: parseFloat(localStorage.getItem('apna_preferred_playback_speed') || '1') || 1.0
         }
       }
@@ -417,7 +411,7 @@ export function exportBackupData() {
     const a = document.createElement('a');
     const dateStr = new Date().toISOString().split('T')[0];
     a.href = url;
-    a.download = `unlocked-world-backup-${dateStr}.json`;
+    a.download = `codemoth-backup-${dateStr}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -433,15 +427,12 @@ export function importBackupData(jsonString) {
   try {
     const parsed = typeof jsonString === 'string' ? JSON.parse(jsonString) : jsonString;
     if (!parsed || (!parsed.data && !parsed.progress)) {
-      throw new Error('Invalid backup file format. Expected Unlocked World backup JSON.');
+      throw new Error('Invalid backup file format. Expected CodeMoth backup JSON.');
     }
     const d = parsed.data || parsed;
 
     if (d.progress) {
       localStorage.setItem(`${STORAGE_PREFIX}progress`, JSON.stringify(d.progress));
-    }
-    if (d.bookmarks) {
-      localStorage.setItem(`${STORAGE_PREFIX}bookmarks`, JSON.stringify(d.bookmarks));
     }
     if (d.notes) {
       localStorage.setItem(`${STORAGE_PREFIX}notes`, JSON.stringify(d.notes));
@@ -473,20 +464,17 @@ export function importBackupData(jsonString) {
       if (d.settings.seekStepSeconds !== undefined) {
         localStorage.setItem('unlocked_seek_step', String(d.settings.seekStepSeconds));
       }
-      if (d.settings.soundOn !== undefined) {
-        localStorage.setItem('apna_sound_effects', String(d.settings.soundOn));
-      }
       if (d.settings.playbackSpeed) {
         localStorage.setItem('apna_preferred_playback_speed', String(d.settings.playbackSpeed));
+        localStorage.setItem(`${STORAGE_PREFIX}speed`, String(d.settings.playbackSpeed));
       }
     }
 
     const totalCompleted = Object.values(d.progress || {}).reduce((acc, curr) => acc + (curr?.completedLessons?.length || 0), 0);
-    const totalBookmarks = (d.bookmarks || []).length;
 
     return {
       success: true,
-      stats: { totalCompleted, totalBookmarks }
+      stats: { totalCompleted }
     };
   } catch (e) {
     console.error('Import backup failed:', e);

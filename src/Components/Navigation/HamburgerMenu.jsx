@@ -1,50 +1,25 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useCourse } from '../../context/CourseContext';
+import { useCourse, THEME_CYCLE_INTERVAL } from '../../context/CourseContext';
 import { Icon } from '../Common/Icons';
-import { playUiClick } from '../../utils/audio';
-
-const CATEGORIES = [
-  { key: 'all', name: 'All Courses', icon: 'layers' },
-  { key: 'projects', name: 'Projects', icon: 'folder-code' },
-  { key: 'java', name: 'Java (DSA)', icon: 'coffee' },
-  { key: 'cpp', name: 'C++ (DSA & STL)', icon: 'terminal' },
-  { key: 'javascript', name: 'JavaScript (MERN)', icon: 'globe' },
-  { key: 'python', name: 'Python (AI/ML)', icon: 'brain' },
-  { key: 'aptitude', name: 'Aptitude & Logic', icon: 'target' }
-];
 
 export const HamburgerMenu = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
+  const drawerRef = useRef(null);
   const {
-    coursesMeta,
-    selectedCategory,
     setSelectedCategory,
     setCatalogSearch,
-    bookmarks,
     closeCourse,
     currentCourse,
     theme,
-    splitView,
-    setSplitView,
+    themeIndex,
+    isAutoTheme,
     toggleCurriculum,
     isCurriculumManualOpen,
     curriculumPreference
   } = useCourse();
-
-  // Dynamic counts for each category
-  const categoryCounts = useMemo(() => {
-    const counts = { all: coursesMeta?.length || 0 };
-    (coursesMeta || []).forEach(c => {
-      const k = c.language_key;
-      if (k) {
-        counts[k] = (counts[k] || 0) + 1;
-      }
-    });
-    return counts;
-  }, [coursesMeta]);
 
   // Close on Escape key
   useEffect(() => {
@@ -57,43 +32,53 @@ export const HamburgerMenu = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
-  // Lock body scroll and prevent background interaction when drawer is open
+  // Toggle drawer via global keyboard shortcut ('d' on catalog or Alt+M anywhere)
+  useEffect(() => {
+    const handleToggleDrawerEvent = () => {
+      setIsOpen(prev => !prev);
+    };
+    window.addEventListener('codemoth:toggle-drawer', handleToggleDrawerEvent);
+    return () => window.removeEventListener('codemoth:toggle-drawer', handleToggleDrawerEvent);
+  }, []);
+
+  // Auto-focus first item & lock body scroll when drawer opens
   useEffect(() => {
     if (isOpen) {
       const prevOverflow = document.body.style.overflow;
       const prevTouchAction = document.body.style.touchAction;
       document.body.style.overflow = 'hidden';
       document.body.style.touchAction = 'none';
+      const focusTimer = setTimeout(() => {
+        const firstBtn = drawerRef.current?.querySelector('.drawer-nav-item');
+        if (firstBtn) firstBtn.focus();
+      }, 60);
       return () => {
+        clearTimeout(focusTimer);
         document.body.style.overflow = prevOverflow;
         document.body.style.touchAction = prevTouchAction;
       };
     }
   }, [isOpen]);
 
+  const handleDrawerKeyDown = (e) => {
+    if (e.key === 'ArrowDown' || e.key.toLowerCase() === 'j') {
+      e.preventDefault();
+      const items = Array.from(drawerRef.current?.querySelectorAll('.drawer-nav-item, .drawer-theme-pill') || []);
+      const idx = items.indexOf(document.activeElement);
+      items[(idx + 1) % items.length]?.focus();
+    } else if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      const items = Array.from(drawerRef.current?.querySelectorAll('.drawer-nav-item, .drawer-theme-pill') || []);
+      const idx = items.indexOf(document.activeElement);
+      items[(idx - 1 + items.length) % items.length]?.focus();
+    }
+  };
+
   const toggleMenu = () => {
-    playUiClick();
     setIsOpen(prev => !prev);
   };
 
-  const handleSelectCategory = (catKey) => {
-    playUiClick();
-    setSelectedCategory(catKey);
-    if (currentCourse) {
-      closeCourse();
-    }
-    setIsOpen(false);
-    if (catKey === 'saved') {
-      navigate('/saved');
-    } else if (catKey === 'all') {
-      navigate('/');
-    } else {
-      navigate(`/category/${catKey}`);
-    }
-  };
-
   const handleHomeClick = () => {
-    playUiClick();
     setSelectedCategory('all');
     setCatalogSearch('');
     if (currentCourse) {
@@ -104,9 +89,7 @@ export const HamburgerMenu = () => {
   };
 
   const handleNavBack = () => {
-    playUiClick();
     if (isSubPage) {
-      // Subpages (Settings, Shortcuts, Saved): Return to previous page with course state preserved
       if (window.history.state && window.history.state.idx > 0) {
         navigate(-1);
       } else if (currentCourse?.id) {
@@ -116,7 +99,6 @@ export const HamburgerMenu = () => {
       }
       return;
     }
-    // Course Page: Return to Catalog Home
     if (currentCourse) {
       closeCourse();
     }
@@ -133,30 +115,21 @@ export const HamburgerMenu = () => {
   const isCoursePage = location.pathname.startsWith('/course/') && !!currentCourse;
   const isSettingsPage = location.pathname === '/settings';
   const isShortcutsPage = location.pathname === '/shortcuts';
-  const isSavedPage = location.pathname === '/saved';
-  const isSubPage = isSettingsPage || isShortcutsPage || isSavedPage;
+  const isSubPage = isSettingsPage || isShortcutsPage;
 
   // Curriculum visibility calculation for header module toggle
-  const isCodePlayground = splitView === 'split-code';
   const isCurriculumVisible = useMemo(() => {
-    if (isCodePlayground) return false;
     if (typeof window !== 'undefined' && window.innerWidth <= 768) return true;
     if (isCurriculumManualOpen !== null) return isCurriculumManualOpen;
     if (curriculumPreference === 'hidden') return false;
     return true;
-  }, [isCodePlayground, isCurriculumManualOpen, curriculumPreference]);
+  }, [isCurriculumManualOpen, curriculumPreference]);
 
   return (
     <>
-      {/* ====================================================================
-          UNIFIED TOP NAVBAR PINNED AT TOP LEFT
-          Hamburger is an integrated nav element, NOT an arbitrary floating circle
-          ==================================================================== */}
       <header className="app-top-navbar">
-        {/* LEFT NAV CLUSTER: Back Button on Course/Subpages, Hamburger on Home */}
         <div className="nav-cluster-left">
           {isCoursePage || isSubPage ? (
-            /* SUBPAGES / COURSE PAGE: Clean Back Button on Both Mobile & Desktop */
             <button
               type="button"
               className="btn-nav-back-clean"
@@ -168,12 +141,11 @@ export const HamburgerMenu = () => {
               <span className="desktop-only-inline">Back</span>
             </button>
           ) : (
-            /* CATALOG / HOME PAGE: Clean Circular Hamburger Menu Button */
             <button
               className={`nav-hamburger-btn ${isOpen ? 'active' : ''}`}
               onClick={toggleMenu}
-              aria-label={isOpen ? 'Close menu' : 'Open category menu'}
-              title={isOpen ? 'Close Menu (Esc)' : 'Open Categories Menu'}
+              aria-label={isOpen ? 'Close menu' : 'Open menu'}
+              title={isOpen ? 'Close Menu (Esc)' : 'Open Menu'}
               type="button"
             >
               <span className="hamburger-icon-wrap">
@@ -183,7 +155,6 @@ export const HamburgerMenu = () => {
           )}
 
           {isCoursePage ? (
-            /* COURSE TITLE & INFO: Positioned between Back and Settings */
             <div className="nav-course-title-wrap">
               <span className="nav-course-name" title={currentCourse.title}>
                 {currentCourse.title}
@@ -193,97 +164,44 @@ export const HamburgerMenu = () => {
               </span>
             </div>
           ) : isSubPage ? (
-            /* SUB-PAGE TITLE */
             <div className="nav-course-title-wrap">
               <span className="nav-course-name">
-                {isSettingsPage ? 'Settings' : isShortcutsPage ? 'Keyboard Shortcuts' : 'Saved Lectures'}
+                {isSettingsPage ? 'Settings' : 'Keyboard Shortcuts'}
               </span>
             </div>
           ) : (
-            /* BRAND HOME LOGO & TITLE (Desktop Only) */
             <div
               className="nav-brand-title-wrap desktop-only-flex"
               onClick={handleHomeClick}
-              title="Unlocked World Home"
+              title="CodeMoth Home"
               role="button"
               tabIndex={0}
             >
-              <div className="coding-logo-symbol">&lt;/&gt;</div>
-              <span className="nav-brand-text">UNLOCKED WORLD</span>
+              <span className="nav-brand-text">CODEMOTH</span>
             </div>
           )}
         </div>
 
-        {/* RIGHT NAV CLUSTER */}
         <div className="nav-cluster-right">
           {isCoursePage && (
-            <>
-              {/* Workspace Mode Tabs (Cinema Stage / Code Playground) - Desktop Only */}
-              <div className="workspace-mode-dock-bar desktop-only-flex">
-                <button
-                  type="button"
-                  className={`nav-mode-pill ${splitView === 'video-only' ? 'active' : ''}`}
-                  onClick={() => { playUiClick(); setSplitView('video-only'); }}
-                >
-                  <Icon name="play" size={13} />
-                  <span>Cinema Stage</span>
-                </button>
-                <button
-                  type="button"
-                  className={`nav-mode-pill ${splitView === 'split-code' ? 'active' : ''}`}
-                  onClick={() => { playUiClick(); setSplitView('split-code'); }}
-                >
-                  <Icon name="code" size={13} />
-                  <span>Code Playground</span>
-                </button>
-              </div>
-
-              {/* Modules Toggle Button - Desktop Only */}
-              {!isCodePlayground && (
-                <button
-                  type="button"
-                  className={`btn-top-curriculum desktop-only-flex ${isCurriculumVisible ? 'active' : ''}`}
-                  onClick={() => toggleCurriculum()}
-                  title={isCurriculumVisible ? 'Hide curriculum to maximize video' : 'Show curriculum sidebar'}
-                >
-                  <Icon name="layers" size={14} />
-                  <span className="btn-curriculum-label">{isCurriculumVisible ? 'Hide' : 'Modules'}</span>
-                </button>
-              )}
-            </>
-          )}
-
-          {/* Quick Saved Link - Desktop Only */}
-          {!isSubPage && (
             <button
               type="button"
-              className={`nav-action-pill desktop-only-flex ${isSavedPage ? 'active' : ''}`}
-              onClick={() => {
-                playUiClick();
-                navigate('/saved');
-              }}
-              title="View Saved Lectures"
+              className={`btn-top-curriculum desktop-only-flex ${isCurriculumVisible ? 'active' : ''}`}
+              onClick={() => toggleCurriculum()}
+              title={isCurriculumVisible ? 'Hide curriculum to maximize video' : 'Show curriculum sidebar'}
             >
-              <Icon name="heart" size={14} />
-              <span className="desktop-only-inline">Saved</span>
-              {bookmarks.length > 0 && (
-                <span className="nav-pill-badge">{bookmarks.length}</span>
-              )}
+              <Icon name="layers" size={14} />
+              <span className="btn-curriculum-label">{isCurriculumVisible ? 'Hide' : 'Modules'}</span>
             </button>
           )}
 
-          {/* Right Action: Settings Icon or Clean Spacer for Perfect Center Balancing */}
           {isSettingsPage ? (
-            /* When on Settings page: spacer balances left Back button for dead-center title */
             <div className="nav-action-spacer" aria-hidden="true" />
           ) : (
             <button
               type="button"
               className={`nav-action-icon-btn ${isSettingsPage ? 'active' : ''}`}
-              onClick={() => {
-                playUiClick();
-                navigate('/settings');
-              }}
+              onClick={() => navigate('/settings')}
               title="Settings & Themes"
               aria-label="Settings"
             >
@@ -291,21 +209,31 @@ export const HamburgerMenu = () => {
             </button>
           )}
         </div>
+
+        {isAutoTheme && (
+          <div className="nav-theme-cycle-track" aria-hidden="true">
+            <span
+              key={themeIndex}
+              className="nav-theme-cycle-fill"
+              style={{ animationDuration: `${THEME_CYCLE_INTERVAL}ms` }}
+            />
+          </div>
+        )}
       </header>
 
-      {/* BACKDROP OVERLAY */}
       <div
         className={`drawer-backdrop-overlay ${isOpen ? 'visible' : ''}`}
         onClick={() => setIsOpen(false)}
         aria-hidden="true"
       />
 
-      {/* SLIDE-OUT CATEGORY DRAWER */}
-      <aside className={`category-drawer-sidebar ${isOpen ? 'open' : ''}`}>
-        {/* DRAWER TOP BAR */}
+      <aside
+        ref={drawerRef}
+        className={`category-drawer-sidebar ${isOpen ? 'open' : ''}`}
+        onKeyDown={handleDrawerKeyDown}
+      >
         <div className="drawer-header-bar">
           <button className="drawer-home-nav-btn" onClick={handleHomeClick} title="Return to Home">
-            <span className="drawer-home-logo">&lt;/&gt;</span>
             <div className="drawer-home-text">
               <span className="drawer-home-title">Home</span>
               <span className="drawer-home-sub">All Courses</span>
@@ -322,51 +250,22 @@ export const HamburgerMenu = () => {
           </button>
         </div>
 
-        {/* CATEGORIES LIST */}
         <div className="drawer-scroll-body">
           <div className="drawer-section-label">
-            <span>FILTER BY CATEGORY</span>
-          </div>
-
-          <nav className="drawer-nav-list">
-            {CATEGORIES.map(cat => {
-              const isActive = selectedCategory === cat.key && !isSubPage;
-              const count = categoryCounts[cat.key] || 0;
-
-              return (
-                <button
-                  key={cat.key}
-                  className={`drawer-nav-item ${isActive ? 'active' : ''}`}
-                  onClick={() => handleSelectCategory(cat.key)}
-                >
-                  <div className="drawer-item-icon">
-                    <Icon name={cat.icon} size={16} />
-                  </div>
-                  <span className="drawer-item-title">{cat.name}</span>
-                  {count > 0 && <span className="drawer-item-badge">{count}</span>}
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* PERSONAL LIBRARY / BOOKMARKS */}
-          <div className="drawer-section-label" style={{ marginTop: '24px' }}>
-            <span>PERSONAL LIBRARY</span>
+            <span>LIBRARY</span>
           </div>
           <nav className="drawer-nav-list">
             <button
-              className={`drawer-nav-item ${isSavedPage ? 'active' : ''}`}
-              onClick={() => handleSelectCategory('saved')}
+              className={`drawer-nav-item ${!isSubPage && !isCoursePage ? 'active' : ''}`}
+              onClick={handleHomeClick}
             >
               <div className="drawer-item-icon">
-                <Icon name="heart" size={16} />
+                <Icon name="layers" size={16} />
               </div>
-              <span className="drawer-item-title">Saved Lectures</span>
-              <span className="drawer-item-badge">{bookmarks.length}</span>
+              <span className="drawer-item-title">All Courses</span>
             </button>
           </nav>
 
-          {/* PREFERENCES & SYSTEM */}
           <div className="drawer-section-label" style={{ marginTop: '24px' }}>
             <span>PREFERENCES</span>
           </div>
@@ -374,7 +273,6 @@ export const HamburgerMenu = () => {
             <button
               className={`drawer-nav-item ${isShortcutsPage ? 'active' : ''}`}
               onClick={() => {
-                playUiClick();
                 setIsOpen(false);
                 navigate('/shortcuts');
               }}
@@ -388,7 +286,6 @@ export const HamburgerMenu = () => {
             <button
               className={`drawer-nav-item ${isSettingsPage ? 'active' : ''}`}
               onClick={() => {
-                playUiClick();
                 setIsOpen(false);
                 navigate('/settings');
               }}
@@ -401,13 +298,11 @@ export const HamburgerMenu = () => {
           </nav>
         </div>
 
-        {/* DRAWER FOOTER: LIVE THEME & LINK TO SETTINGS */}
         <div className="drawer-footer-box">
           <button
             type="button"
             className="drawer-theme-pill"
             onClick={() => {
-              playUiClick();
               setIsOpen(false);
               navigate('/settings');
             }}
@@ -417,9 +312,6 @@ export const HamburgerMenu = () => {
             <span className="theme-indicator-text">{THEME_NAMES[theme] || theme}</span>
             <Icon name="chevron-right" size={13} className="drawer-theme-arrow" />
           </button>
-          <div className="drawer-stats-text">
-            <span>Preferences</span>
-          </div>
         </div>
       </aside>
     </>

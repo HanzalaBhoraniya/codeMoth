@@ -13,8 +13,6 @@ import {
   saveLessonProgress,
   getStoredResume,
   saveStoredResume,
-  getStoredBookmarks,
-  saveStoredBookmarks,
   getStoredSpeed,
   saveStoredSpeed,
   getStoredBatchLastWatched,
@@ -25,10 +23,10 @@ import {
   getContinueLearningList,
   saveStoredPlaybackSession
 } from '../utils/courseApi';
-import { playUiClick, playSuccessChime, setSoundEnabled, getSoundEnabled } from '../utils/audio';
+import { playUiClick, playSuccessChime } from '../utils/audio';
 
 export const THEME_CYCLE = ['cyber-amber', 'obsidian', 'matrix-emerald', 'synthwave'];
-const THEME_CYCLE_INTERVAL = 32000; // 7s ultra-smooth transition + 25s still dwell time
+export const THEME_CYCLE_INTERVAL = 32000; // 7s ultra-smooth transition + 25s still dwell time
 
 const CourseContext = createContext(null);
 
@@ -45,7 +43,6 @@ export const CourseProvider = ({ children }) => {
   const [isAutoTheme, setIsAutoTheme] = useState(() => {
     return localStorage.getItem('unlocked_auto_theme') !== 'false';
   });
-  const [soundOn, setSoundOn] = useState(getSoundEnabled);
 
   // Auth State
   const [isAuthenticated, setIsAuthenticated] = useState(getStoredAuth);
@@ -71,9 +68,7 @@ export const CourseProvider = ({ children }) => {
   const [playbackSpeed, setPlaybackSpeed] = useState(getStoredSpeed);
   const [audioBoost, setAudioBoost] = useState(1.0); // 1.0 = normal, up to 2.0 = 200% boost
   const [isTheaterMode, setIsTheaterMode] = useState(false);
-  const [splitView, setSplitView] = useState('video-only'); // 'video-only' | 'split-code' | 'split-pdf' | 'split-notes'
   const [resumeData, setResumeData] = useState(getStoredResume);
-  const [bookmarks, setBookmarks] = useState(getStoredBookmarks);
   const [progressData, setProgressData] = useState(getStoredProgress);
 
   // Playback & Curriculum Sidebar Auto-Focus
@@ -118,6 +113,12 @@ export const CourseProvider = ({ children }) => {
 
   // Command Palette & Global Search
   const [isCmdOpen, setIsCmdOpen] = useState(false);
+  const [cmdInitialQuery, setCmdInitialQuery] = useState('');
+
+  const openCommandPalette = useCallback((initialQuery = '') => {
+    setCmdInitialQuery(typeof initialQuery === 'string' ? initialQuery : '');
+    setIsCmdOpen(true);
+  }, []);
 
   // Stackable Actionable Toasts (Pillar 6)
   const [toasts, setToasts] = useState([]);
@@ -197,22 +198,26 @@ export const CourseProvider = ({ children }) => {
     const handleVisibilityChange = () => {
       setIsPageVisible(!document.hidden);
     };
+    const handleWindowBlur = () => {
+      if (document.hidden) setIsPageVisible(false);
+    };
+    const handleWindowFocus = () => {
+      setIsPageVisible(true);
+    };
     const handleFullscreenChange = () => {
       setIsFullscreenActive(Boolean(document.fullscreenElement));
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('blur', () => {
-      if (document.hidden) setIsPageVisible(false);
-    });
-    window.addEventListener('focus', () => {
-      setIsPageVisible(true);
-    });
+    window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
     };
@@ -250,26 +255,16 @@ export const CourseProvider = ({ children }) => {
     if (!isAutoTheme || !isPageVisible || isFullscreenActive) return;
 
     const timer = setInterval(() => {
-      setThemeIndex((prevIdx) => {
-        const nextIdx = (prevIdx + 1) % THEME_CYCLE.length;
-        const nextTheme = THEME_CYCLE[nextIdx];
-        setTheme(nextTheme);
-        return nextIdx;
-      });
+      setThemeIndex((prevIdx) => (prevIdx + 1) % THEME_CYCLE.length);
     }, THEME_CYCLE_INTERVAL);
 
     return () => clearInterval(timer);
   }, [isAutoTheme, isPageVisible, isFullscreenActive]);
 
-  // Sound switch
-  const toggleSound = useCallback(() => {
-    setSoundOn(prev => {
-      const next = !prev;
-      setSoundEnabled(next);
-      if (next) playUiClick();
-      return next;
-    });
-  }, []);
+  useEffect(() => {
+    if (!isAutoTheme) return;
+    setTheme(THEME_CYCLE[themeIndex] || 'cyber-amber');
+  }, [isAutoTheme, themeIndex]);
 
   // Initial Load of metadata (skips redundant re-render if cached data matches)
   useEffect(() => {
@@ -290,6 +285,14 @@ export const CourseProvider = ({ children }) => {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  // Pause ambient CSS animations when tab is hidden or video is fullscreen
+  useEffect(() => {
+    document.documentElement.setAttribute(
+      'data-ambient-paused',
+      !isPageVisible || isFullscreenActive ? 'true' : 'false'
+    );
+  }, [isPageVisible, isFullscreenActive]);
 
   // Auth Operations
   const loginGuest = useCallback(() => {
@@ -498,14 +501,22 @@ export const CourseProvider = ({ children }) => {
       const res = importBackupData(content);
       if (res.success) {
         setProgressData(getStoredProgress());
-        setBookmarks(getStoredBookmarks());
         setResumeData(getStoredResume());
-        const newTheme = localStorage.getItem('unlocked_theme') || 'obsidian';
+        setContinueLearningList(getContinueLearningList());
+        const newTheme = localStorage.getItem('unlocked_theme') || 'cyber-amber';
+        const newThemeIdx = THEME_CYCLE.indexOf(newTheme);
+        if (newThemeIdx !== -1) setThemeIndex(newThemeIdx);
         setTheme(newTheme);
         setIsAutoTheme(localStorage.getItem('unlocked_auto_theme') !== 'false');
         setCurriculumPreferenceState(localStorage.getItem('unlocked_curriculum_pref') || 'always');
+        const restoredSeek = parseInt(localStorage.getItem('unlocked_seek_step'), 10);
+        setSeekStepSecondsState([5, 10, 15, 30, 60].includes(restoredSeek) ? restoredSeek : 5);
+        setPlaybackSpeed(getStoredSpeed());
+        if (localStorage.getItem('unlocked_speed') || localStorage.getItem('apna_preferred_playback_speed')) {
+          setPlaybackSpeed(getStoredSpeed());
+        }
         playSuccessChime();
-        showToast(`Backup restored! (${res.stats.totalCompleted} lectures finished, ${res.stats.totalBookmarks} saved)`);
+        showToast(`Backup restored! (${res.stats.totalCompleted} lectures finished)`);
       } else {
         showToast(`Import failed: ${res.error}`);
       }
@@ -521,41 +532,6 @@ export const CourseProvider = ({ children }) => {
     }
   }, [showToast]);
 
-  // Bookmarks
-  const toggleBookmark = useCallback((lesson = null) => {
-    const targetCourseId = lesson?.courseId || currentCourse?.id;
-    const targetCourseTitle = lesson?.courseTitle || currentCourse?.title || 'Course';
-    const targetLessonNum = lesson?.lessonNum ?? lesson?.num ?? flatLessons[currentFlatIndex]?.num;
-    const targetLessonTitle = lesson?.lessonTitle ?? lesson?.title ?? flatLessons[currentFlatIndex]?.title;
-    const targetFlatIndex = lesson?.flatIndex ?? currentFlatIndex;
-
-    if (!targetCourseId || targetLessonNum === undefined) return;
-
-    playUiClick();
-    const exists = bookmarks.some(b => b.courseId === targetCourseId && b.lessonNum === targetLessonNum);
-    let updated;
-    if (exists) {
-      updated = bookmarks.filter(b => !(b.courseId === targetCourseId && b.lessonNum === targetLessonNum));
-      showToast('Bookmark removed');
-    } else {
-      updated = [
-        {
-          courseId: targetCourseId,
-          courseTitle: targetCourseTitle,
-          lessonNum: targetLessonNum,
-          lessonTitle: targetLessonTitle,
-          flatIndex: targetFlatIndex,
-          timestamp: Date.now()
-        },
-        ...bookmarks
-      ];
-      playSuccessChime();
-      showToast('Lesson saved to Bookmarks!');
-    }
-    setBookmarks(updated);
-    saveStoredBookmarks(updated);
-  }, [currentCourse, flatLessons, currentFlatIndex, bookmarks, showToast]);
-
   // Update speed
   const changeSpeed = useCallback((newSpeed) => {
     const s = Math.min(Math.max(parseFloat(newSpeed.toFixed(2)), 0.25), 4.0);
@@ -569,10 +545,12 @@ export const CourseProvider = ({ children }) => {
       // Ctrl+K or Cmd+K
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
         e.preventDefault();
+        setCmdInitialQuery('');
         setIsCmdOpen(prev => !prev);
       }
       if (e.key === 'Escape' && isCmdOpen) {
         setIsCmdOpen(false);
+        setCmdInitialQuery('');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -589,8 +567,6 @@ export const CourseProvider = ({ children }) => {
     isFullscreenActive,
     THEME_CYCLE,
     changeTheme,
-    soundOn,
-    toggleSound,
     isAuthenticated,
     currentUser,
     loginGuest,
@@ -619,11 +595,7 @@ export const CourseProvider = ({ children }) => {
     setAudioBoost,
     isTheaterMode,
     setIsTheaterMode,
-    splitView,
-    setSplitView,
     resumeData,
-    bookmarks,
-    toggleBookmark,
     progressData,
     toggleLessonComplete,
     toggleModuleComplete,
@@ -631,6 +603,9 @@ export const CourseProvider = ({ children }) => {
     importUserDataBackup,
     isCmdOpen,
     setIsCmdOpen,
+    cmdInitialQuery,
+    setCmdInitialQuery,
+    openCommandPalette,
     toastMessage,
     toasts,
     dismissToast,
@@ -662,8 +637,6 @@ export const CourseProvider = ({ children }) => {
     isPageVisible,
     isFullscreenActive,
     changeTheme,
-    soundOn,
-    toggleSound,
     isAuthenticated,
     currentUser,
     loginGuest,
@@ -687,16 +660,15 @@ export const CourseProvider = ({ children }) => {
     changeSpeed,
     audioBoost,
     isTheaterMode,
-    splitView,
     resumeData,
-    bookmarks,
-    toggleBookmark,
     progressData,
     toggleLessonComplete,
     toggleModuleComplete,
     exportUserDataBackup,
     importUserDataBackup,
     isCmdOpen,
+    cmdInitialQuery,
+    openCommandPalette,
     toastMessage,
     toasts,
     dismissToast,

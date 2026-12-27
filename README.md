@@ -33,7 +33,6 @@
 ### 2. 💻 Integrated Developer Ecosystem
 - **Dual-Pane Split View**:
   - **Cinema Stage**: 100% video immersion.
-  - **Video + Live Code Playground**: Multi-language editor (C++, Java, JavaScript, Python) with DSA boilerplates and in-browser simulated runner!
   - **Video + Timestamped Notes**: Write notes synced with the exact video timestamp. Click timestamp to jump video directly there. Export notes as `.md`.
   - **Video + PDF Viewer**: Side-by-side split view for lecture slides and notes.
 - **Curriculum Accordion with Active Status**:
@@ -73,7 +72,7 @@
 | <kbd>T</kbd> | Toggle Theater Mode |
 | <kbd>P</kbd> | Picture-in-Picture |
 | <kbd>M</kbd> | Mute / Unmute |
-| <kbd>N</kbd> / <kbd>P</kbd> | Next / Previous Lesson |
+| <kbd>N</kbd> / <kbd>Shift+P</kbd> | Next / Previous Lesson |
 | <kbd>0</kbd> – <kbd>9</kbd> | Seek to 0% – 90% |
 | <kbd>Ctrl+K</kbd> | Universal Command Palette |
 | <kbd>?</kbd> | Keyboard Shortcuts Sheet |

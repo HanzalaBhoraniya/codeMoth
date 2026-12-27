@@ -12,10 +12,7 @@ export const SettingsView = () => {
     isAutoTheme,
     toggleAutoTheme,
     selectThemeManual,
-    soundOn,
-    toggleSound,
     progressData,
-    bookmarks,
     showToast,
     curriculumPreference,
     setCurriculumPreference,
@@ -118,13 +115,13 @@ export const SettingsView = () => {
           </div>
         </div>
 
-        {/* 1. THEME & DISPLAY SECTION */}
+        {/* 1. APPEARANCE */}
         <section className="settings-card-section">
           <div className="settings-section-head">
             <Icon name="sliders" size={18} className="settings-section-icon" />
             <div>
-              <h2 className="settings-section-title">Theme & Appearance</h2>
-              <p className="settings-section-desc">Select an interface theme or enable automatic cycling.</p>
+              <h2 className="settings-section-title">Appearance</h2>
+              <p className="settings-section-desc">Choose a theme or keep automatic cycling enabled.</p>
             </div>
           </div>
 
@@ -176,99 +173,13 @@ export const SettingsView = () => {
           </div>
         </section>
 
-        {/* 2. CURRICULUM SIDEBAR BEHAVIOR */}
-        <section className="settings-card-section">
-          <div className="settings-section-head">
-            <Icon name="layers" size={18} className="settings-section-icon" />
-            <div>
-              <h2 className="settings-section-title">Curriculum Sidebar Behavior</h2>
-              <p className="settings-section-desc">Choose how the curriculum drawer interacts with lecture video playback.</p>
-            </div>
-          </div>
-
-          <div className="curriculum-mode-options-grid">
-            {[
-              {
-                id: 'always',
-                title: 'Always Visible (Default)',
-                tag: 'Default',
-                desc: 'Keeps the curriculum sidebar permanently visible on the side during playback.'
-              },
-              {
-                id: 'auto',
-                title: 'Auto-Focus Mode',
-                tag: 'Focused',
-                desc: 'Auto-collapses curriculum when video is playing for maximum focus; slides back in when video is paused.'
-              },
-              {
-                id: 'hidden',
-                title: 'Always Collapsed / On-Demand',
-                tag: 'Minimal',
-                desc: 'Keeps the curriculum sidebar closed by default to give maximum width to the video player.'
-              }
-            ].map(opt => {
-              const isSelected = curriculumPreference === opt.id;
-              return (
-                <div
-                  key={opt.id}
-                  className={`curriculum-mode-card ${isSelected ? 'selected' : ''}`}
-                  onClick={() => {
-                    playUiClick();
-                    setCurriculumPreference(opt.id);
-                    showToast(`Curriculum mode set to: ${opt.title}`);
-                  }}
-                >
-                  <div className="curriculum-card-head">
-                    <span className="curriculum-card-title">{opt.title}</span>
-                    <span className="curriculum-card-tag">{opt.tag}</span>
-                  </div>
-                  <p className="curriculum-card-desc">{opt.desc}</p>
-                  {isSelected && (
-                    <div className="curriculum-card-check">
-                      <Icon name="check" size={14} />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 3. AUDIO & FEEDBACK SECTION */}
-        <section className="settings-card-section">
-          <div className="settings-section-head">
-            <Icon name="sound-on" size={18} className="settings-section-icon" />
-            <div>
-              <h2 className="settings-section-title">Interface Audio</h2>
-              <p className="settings-section-desc">Auditory feedback when interacting with buttons and navigation.</p>
-            </div>
-          </div>
-
-          <div className="settings-control-row">
-            <div className="control-info">
-              <span className="control-title">Sound Effects</span>
-              <span className="control-desc">
-                Play subtle click sounds on interactions.
-              </span>
-            </div>
-            <button
-              type="button"
-              className={`btn-toggle-switch ${soundOn ? 'active' : ''}`}
-              onClick={toggleSound}
-              aria-label="Toggle interface sounds"
-            >
-              <span className="switch-thumb" />
-            </button>
-          </div>
-        </section>
-
-        {/* 3. VIDEO PLAYBACK PREFERENCES */}
+        {/* 2. PLAYBACK */}
         <section className="settings-card-section">
           <div className="settings-section-head">
             <Icon name="play" size={18} className="settings-section-icon" />
             <div>
-              <h2 className="settings-section-title">Video Playback</h2>
-              <p className="settings-section-desc">Continuous playback and streaming defaults.</p>
+              <h2 className="settings-section-title">Playback</h2>
+              <p className="settings-section-desc">Video defaults and curriculum sidebar behavior.</p>
             </div>
           </div>
 
@@ -276,7 +187,7 @@ export const SettingsView = () => {
             <div className="control-info">
               <span className="control-title">Auto-Play Next Lecture</span>
               <span className="control-desc">
-                Automatically loads the next lecture in the curriculum after the current video concludes.
+                Automatically loads the next lecture after the current video ends.
               </span>
             </div>
             <button
@@ -313,15 +224,43 @@ export const SettingsView = () => {
               ))}
             </div>
           </div>
+
+          <div className="settings-control-row" style={{ borderBottom: 'none', paddingBottom: 0 }}>
+            <div className="control-info">
+              <span className="control-title">Curriculum Sidebar</span>
+              <span className="control-desc">
+                Choose whether the lesson list stays visible during video playback.
+              </span>
+            </div>
+            <div className="settings-pills-group">
+              {[
+                { id: 'always', label: 'Always' },
+                { id: 'auto', label: 'Auto-Focus' },
+                { id: 'hidden', label: 'Hidden' }
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`btn-setting-pill ${curriculumPreference === opt.id ? 'active' : ''}`}
+                  onClick={() => {
+                    setCurriculumPreference(opt.id);
+                    showToast(`Curriculum mode: ${opt.label}`);
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </section>
 
-        {/* 4. LEARNING STATS & STORAGE */}
+        {/* 3. DATA */}
         <section className="settings-card-section">
           <div className="settings-section-head">
-            <Icon name="layers" size={18} className="settings-section-icon" />
+            <Icon name="database" size={18} className="settings-section-icon" />
             <div>
-              <h2 className="settings-section-title">Local Data & Progress</h2>
-              <p className="settings-section-desc">Summary of course progress and bookmark data stored in this browser.</p>
+              <h2 className="settings-section-title">Data</h2>
+              <p className="settings-section-desc">Progress saved locally in this browser, with portable JSON backup.</p>
             </div>
           </div>
 
@@ -330,46 +269,9 @@ export const SettingsView = () => {
               <span className="stat-number">{totalCompleted}</span>
               <span className="stat-label">Completed Lectures</span>
             </div>
-            <div className="settings-stat-box">
-              <span className="stat-number">{bookmarks.length}</span>
-              <span className="stat-label">Saved Bookmarks</span>
-            </div>
-            <div className="settings-stat-box">
-              <span className="stat-number">64</span>
-              <span className="stat-label">Active Batches</span>
-            </div>
           </div>
 
-          <div className="settings-control-row" style={{ borderBottom: 'none', paddingBottom: 0 }}>
-            <div className="control-info">
-              <span className="control-title">Reset Learning History</span>
-              <span className="control-desc">
-                Clear all lecture completion checkmarks and saved bookmarks stored in this browser.
-              </span>
-            </div>
-            <button
-              type="button"
-              className="btn-danger-minimal"
-              onClick={handleClearProgress}
-            >
-              Reset Progress
-            </button>
-          </div>
-        </section>
-
-        {/* 5. DATA BACKUP & RESTORE SECTION */}
-        <section className="settings-card-section">
-          <div className="settings-section-head">
-            <Icon name="database" size={18} className="settings-section-icon" />
-            <div>
-              <h2 className="settings-section-title">Data Backup & Migration</h2>
-              <p className="settings-section-desc">
-                Export and restore your completed lectures, bookmarks, and preferences as a portable JSON file to prevent browser cache data loss.
-              </p>
-            </div>
-          </div>
-
-          <div className="backup-action-cards-grid">
+          <div className="backup-action-cards-grid" style={{ marginBottom: '18px' }}>
             {/* EXPORT CARD */}
             <div className="backup-action-card">
               <div className="backup-card-head">
@@ -379,7 +281,7 @@ export const SettingsView = () => {
                 <div>
                   <h3 className="backup-card-title">Export Backup (JSON)</h3>
                   <p className="backup-card-desc">
-                    Saves all {totalCompleted} completed lectures, {bookmarks.length} bookmarks, batch last-watched states, and settings into a single file.
+                    Saves all {totalCompleted} completed lectures, batch last-watched states, and settings into a single file.
                   </p>
                 </div>
               </div>
@@ -429,6 +331,22 @@ export const SettingsView = () => {
               </button>
             </div>
           </div>
+
+          <div className="settings-control-row" style={{ borderBottom: 'none', paddingBottom: 0, paddingTop: '14px' }}>
+            <div className="control-info">
+              <span className="control-title">Reset Learning History</span>
+              <span className="control-desc">
+                Clear all completed lectures and saved playback positions in this browser.
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn-danger-minimal"
+              onClick={handleClearProgress}
+            >
+              Reset Progress
+            </button>
+          </div>
         </section>
       </div>
 
@@ -441,7 +359,7 @@ export const SettingsView = () => {
             </div>
             <h3 className="confirm-title">Reset All Progress?</h3>
             <p className="confirm-desc">
-              This will permanently delete all completed lectures, bookmarks, notes, and playback sessions stored in this browser. We recommend exporting a JSON backup first.
+              This will permanently delete all completed lectures and playback sessions stored in this browser. We recommend exporting a JSON backup first.
             </p>
             <div className="confirm-actions-row">
               <button

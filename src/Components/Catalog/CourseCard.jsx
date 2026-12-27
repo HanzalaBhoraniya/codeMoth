@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Icon } from '../Common/Icons';
-import { playUiClick } from '../../utils/audio';
 
 function getLanguageIconName(icon, name = '') {
   const lower = (name || '').toLowerCase();
@@ -22,20 +21,18 @@ function isValidPosterUrl(url) {
   return true;
 }
 
-export const CourseCard = React.memo(({ course, onOpen, progressPercent = 0 }) => {
+export const CourseCard = React.memo(({ course, onOpen, progressPercent = 0, isKeyboardFocused = false, onFocusCard }) => {
   const [imgError, setImgError] = useState(false);
 
   const handleCardClick = () => {
-    playUiClick();
     if (onOpen) onOpen(course.id);
   };
 
-  const handleMouseMove = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    e.currentTarget.style.setProperty('--mouse-x', `${x}px`);
-    e.currentTarget.style.setProperty('--mouse-y', `${y}px`);
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleCardClick();
+    }
   };
 
   const hasValidPoster = isValidPosterUrl(course.poster) && !imgError;
@@ -45,12 +42,14 @@ export const CourseCard = React.memo(({ course, onOpen, progressPercent = 0 }) =
 
   return (
     <div
-      className="course-hologram-card youtube-style-card"
+      className={`course-hologram-card youtube-style-card clean-card ${isKeyboardFocused ? 'is-kbd-focused' : ''}`}
+      role="button"
+      tabIndex={0}
+      data-kbd-card="true"
       onClick={handleCardClick}
-      onMouseMove={handleMouseMove}
+      onKeyDown={handleKeyDown}
+      onFocus={onFocusCard}
     >
-      <div className="card-border-glow" />
-
       {/* CARD POSTER / THUMBNAIL WRAPPER */}
       <div className="card-poster-wrapper">
         {hasValidPoster ? (
@@ -63,10 +62,8 @@ export const CourseCard = React.memo(({ course, onOpen, progressPercent = 0 }) =
             onError={() => setImgError(true)}
           />
         ) : (
-          /* PURE CSS/HTML BULLETPROOF FALLBACK POSTER */
+          /* PURE CSS/HTML FALLBACK POSTER */
           <div className="card-poster-fallback-stage">
-            <div className="fallback-grid-mesh" />
-            <div className="fallback-ambient-spotlight" />
             <div className="fallback-content-box">
               <div className="fallback-top-badge">
                 <span className="fallback-icon-circle">
@@ -76,20 +73,11 @@ export const CourseCard = React.memo(({ course, onOpen, progressPercent = 0 }) =
               </div>
               <h4 className="fallback-title-text" title={cleanTitle}>{cleanTitle}</h4>
               <div className="fallback-track-text">{track}</div>
-              <div className="fallback-meta-subtext">Video Lectures &bull; Source Code</div>
             </div>
           </div>
         )}
 
-        {/* TOP-LEFT CATEGORY / TRACK BADGE */}
-        <div className="card-top-tags">
-          <span className="pill-tag lang-pill">
-            <Icon name={iconName} size={12} className="tag-vector-icon" />
-            <span className="tag-text">{track}</span>
-          </span>
-        </div>
-
-        {/* YOUTUBE-STYLE DURATION / LESSONS BADGE (BOTTOM-RIGHT) */}
+        {/* LESSONS COUNT BADGE (BOTTOM-RIGHT) */}
         <div className="card-duration-badge">
           <Icon name="play" size={10} className="duration-play-icon" />
           <span>{course.total_lessons} Lessons</span>
@@ -103,35 +91,24 @@ export const CourseCard = React.memo(({ course, onOpen, progressPercent = 0 }) =
         )}
       </div>
 
-      {/* YOUTUBE-STYLE METADATA ROW BELOW THUMBNAIL */}
-      <div className="card-content-body yt-meta-container">
-        {/* CHANNEL / TRACK CIRCULAR AVATAR */}
-        <div className="yt-channel-avatar" title={track}>
-          <Icon name={iconName} size={16} />
-        </div>
+      {/* CLEAN METADATA ROW BELOW THUMBNAIL */}
+      <div className="card-content-body clean-card-body">
+        <h3 className="card-course-title yt-course-title" title={course.title}>
+          {course.title}
+        </h3>
 
-        {/* TITLE & META DETAILS */}
-        <div className="yt-details-column">
-          <h3 className="card-course-title yt-course-title" title={course.title}>
-            {course.title}
-          </h3>
-
-          <div className="yt-meta-row">
-            <span className="yt-meta-track">{course.language_tag || track}</span>
-            <span className="yt-meta-sep">&bull;</span>
-            <span className="yt-meta-modules">{course.total_sections} Modules</span>
-            {progressPercent > 0 && (
-              <>
-                <span className="yt-meta-sep">&bull;</span>
-                <span className="yt-meta-progress">{progressPercent}% done</span>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* SLEEK LAUNCH ARROW */}
-        <div className="yt-launch-indicator" title="Open course">
-          <Icon name="chevron-right" size={15} />
+        <div className="yt-meta-row">
+          <span className="yt-meta-track">{course.language_tag || track}</span>
+          <span className="yt-meta-sep">&bull;</span>
+          <span className="yt-meta-modules">{course.total_sections} Modules</span>
+          {progressPercent > 0 && (
+            <>
+              <span className="yt-meta-sep">&bull;</span>
+              <span className={`yt-meta-progress ${progressPercent >= 100 ? 'is-complete' : ''}`}>
+                {progressPercent >= 100 ? 'Done' : `Resume · ${progressPercent}%`}
+              </span>
+            </>
+          )}
         </div>
       </div>
     </div>

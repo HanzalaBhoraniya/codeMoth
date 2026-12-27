@@ -1,9 +1,17 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCourse } from '../../context/CourseContext';
 import { CourseCard } from './CourseCard';
 import { Icon } from '../Common/Icons';
 import { playUiClick } from '../../utils/audio';
+
+const SORT_MODES = [
+  { key: 'default', label: 'Default' },
+  { key: 'in-progress', label: 'In Progress Only' },
+  { key: 'most-lessons', label: 'Most Lessons' },
+  { key: 'fewest-lessons', label: 'Fewest Lessons' },
+  { key: 'az', label: 'Title: A–Z' }
+];
 
 function formatTimeRemaining(duration, current) {
   const rem = Math.max(0, (duration || 0) - (current || 0));
@@ -39,11 +47,35 @@ export const CourseGrid = () => {
     catalogSearch,
     setCatalogSearch,
     progressData,
-    bookmarks,
     openCourse,
-    toggleBookmark,
-    continueLearningList
+    continueLearningList,
+    openCommandPalette,
+    resumeData,
+    showToast
   } = useCourse();
+
+  const [sortMode, setSortMode] = useState('default'); // 'default' | 'in-progress' | 'most-lessons' | 'fewest-lessons' | 'az'
+  const [focusedCardIdx, setFocusedCardIdx] = useState(-1);
+  const gridContainerRef = useRef(null);
+
+  // Live counts per category for inline tab badges
+  const categoryCounts = useMemo(() => {
+    const counts = { all: coursesMeta?.length || 0 };
+    (coursesMeta || []).forEach(c => {
+      if (c.language_key) {
+        counts[c.language_key] = (counts[c.language_key] || 0) + 1;
+      }
+    });
+    return counts;
+  }, [coursesMeta]);
+
+  const handleCategoryTabClick = useCallback((key) => {
+    playUiClick();
+    setSelectedCategory(key);
+    setFocusedCardIdx(-1);
+    if (key === 'all') navigate('/');
+    else navigate(`/category/${key}`);
+  }, [navigate, setSelectedCategory]);
 
   // Persist loaded batch count across navigating back and forth from course pages
   const [visibleCount, setVisibleCount] = useState(() => {
@@ -97,7 +129,7 @@ export const CourseGrid = () => {
     let list = [...(coursesMeta || [])];
 
     // Category filter
-    if (selectedCategory !== 'all' && selectedCategory !== 'saved') {
+    if (selectedCategory !== 'all') {
       list = list.filter(c => c.language_key === selectedCategory);
     }
 
@@ -112,8 +144,24 @@ export const CourseGrid = () => {
       );
     }
 
+    // Sort / In-Progress filter
+    if (sortMode === 'in-progress') {
+      list = list.filter(c => (progressData[c.id]?.completedLessons?.length || 0) > 0);
+      list.sort((a, b) => {
+        const pA = a.total_lessons > 0 ? (progressData[a.id]?.completedLessons?.length || 0) / a.total_lessons : 0;
+        const pB = b.total_lessons > 0 ? (progressData[b.id]?.completedLessons?.length || 0) / b.total_lessons : 0;
+        return pB - pA;
+      });
+    } else if (sortMode === 'most-lessons') {
+      list.sort((a, b) => (b.total_lessons || 0) - (a.total_lessons || 0));
+    } else if (sortMode === 'fewest-lessons') {
+      list.sort((a, b) => (a.total_lessons || 0) - (b.total_lessons || 0));
+    } else if (sortMode === 'az') {
+      list.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+    }
+
     return list;
-  }, [coursesMeta, selectedCategory, catalogSearch]);
+  }, [coursesMeta, selectedCategory, catalogSearch, sortMode, progressData]);
 
   const displayedCourses = useMemo(() => {
     return filteredCourses.slice(0, visibleCount);
@@ -132,6 +180,172 @@ export const CourseGrid = () => {
 
   const activeCategoryObj = CATEGORIES.find(c => c.key === selectedCategory);
   const shelfItems = (continueLearningList || []).slice(0, 5);
+  const activeListLength = displayedCourses.length;
+
+  // Reset card focus when switching category, sort, or search
+  useEffect(() => {
+    setFocusedCardIdx(-1);
+  }, [selectedCategory, sortMode, catalogSearch]);
+
+  // Helper to measure actual rendered grid column count for accurate ArrowUp/ArrowDown jumps
+  const getGridColumnCount = useCallback(() => {
+    const gridEl = gridContainerRef.current;
+    if (!gridEl) return 1;
+    const cols = window.getComputedStyle(gridEl).gridTemplateColumns;
+    if (!cols || cols === 'none') return 1;
+    return cols.trim().split(/\s+/).length || 1;
+  }, []);
+
+  // Scroll focused card into view & keep DOM focus aligned
+  useEffect(() => {
+    if (focusedCardIdx < 0 || !gridContainerRef.current) return;
+    const cards = gridContainerRef.current.querySelectorAll('[data-kbd-card="true"]');
+    const target = cards[focusedCardIdx];
+    if (target) {
+      target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      if (document.activeElement !== target) {
+        target.focus({ preventScroll: true });
+      }
+    }
+  }, [focusedCardIdx, activeListLength]);
+
+  // Listen for ArrowDown/Enter handoff from Hero search bar
+  useEffect(() => {
+    const handleFocusFirstCard = () => {
+      if (activeListLength > 0) {
+        setFocusedCardIdx(0);
+      }
+    };
+    window.addEventListener('codemoth:focus-first-card', handleFocusFirstCard);
+    return () => window.removeEventListener('codemoth:focus-first-card', handleFocusFirstCard);
+  }, [activeListLength]);
+
+  // Full catalog keyboard controller (1-8 tabs, s sort, r resume, d drawer, vim/arrow grid nav)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (document.documentElement.dataset.kbdChord) return;
+      if (document.querySelector('.cmd-backdrop') || document.querySelector('.category-drawer-sidebar.open') || document.querySelector('.modal-backdrop-cyber')) {
+        return;
+      }
+
+      const key = e.key;
+      const lower = key.toLowerCase();
+
+      // 1-7: instant category tab switch
+      if (key >= '1' && key <= '7') {
+        const idx = parseInt(key, 10) - 1;
+        if (idx < CATEGORIES.length) {
+          e.preventDefault();
+          handleCategoryTabClick(CATEGORIES[idx].key);
+        }
+        return;
+      }
+
+      // s: cycle sort mode on course catalog
+      if (lower === 's') {
+        e.preventDefault();
+        setSortMode(prev => {
+          const currIdx = SORT_MODES.findIndex(m => m.key === prev);
+          const next = SORT_MODES[(currIdx + 1) % SORT_MODES.length];
+          showToast(`Sort: ${next.label}`);
+          return next.key;
+        });
+        return;
+      }
+
+      // r: resume last watched lecture
+      if (lower === 'r') {
+        if (resumeData) {
+          e.preventDefault();
+          handleOpenCourse(resumeData.courseId, typeof resumeData.flatIndex === 'number' ? resumeData.flatIndex : null);
+        }
+        return;
+      }
+
+      // d: toggle navigation drawer
+      if (lower === 'd') {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('codemoth:toggle-drawer'));
+        return;
+      }
+
+      // Escape: clear card keyboard highlight
+      if (key === 'Escape' && focusedCardIdx !== -1) {
+        e.preventDefault();
+        setFocusedCardIdx(-1);
+        document.activeElement?.blur?.();
+        return;
+      }
+
+      // Ignore grid movement if empty
+      if (activeListLength === 0) return;
+
+      const cols = getGridColumnCount();
+
+      // Down / j
+      if (key === 'ArrowDown' || lower === 'j') {
+        e.preventDefault();
+        setFocusedCardIdx(prev => {
+          if (prev < 0) return 0;
+          const next = prev + cols;
+          return next < activeListLength ? next : activeListLength - 1;
+        });
+        return;
+      }
+
+      // Up / k
+      if (key === 'ArrowUp' || lower === 'k') {
+        e.preventDefault();
+        setFocusedCardIdx(prev => {
+          if (prev < 0) return 0;
+          if (prev < cols) {
+            // Row 0 -> jump smoothly back to hero search input
+            window.dispatchEvent(new CustomEvent('codemoth:focus-catalog-search'));
+            return -1;
+          }
+          return prev - cols;
+        });
+        return;
+      }
+
+      // Right / l
+      if (key === 'ArrowRight' || lower === 'l') {
+        e.preventDefault();
+        setFocusedCardIdx(prev => (prev < 0 ? 0 : Math.min(prev + 1, activeListLength - 1)));
+        return;
+      }
+
+      // Left / h
+      if (key === 'ArrowLeft' || lower === 'h') {
+        e.preventDefault();
+        setFocusedCardIdx(prev => (prev < 0 ? 0 : Math.max(prev - 1, 0)));
+        return;
+      }
+
+      // Enter / Space: open focused card (when not already focused on an interactive element that handles its own click)
+      if ((key === 'Enter' || key === ' ') && focusedCardIdx >= 0 && !['BUTTON', 'A'].includes(document.activeElement?.tagName)) {
+        e.preventDefault();
+        const course = displayedCourses[focusedCardIdx];
+        if (course) handleOpenCourse(course.id);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    handleCategoryTabClick,
+    resumeData,
+    showToast,
+    focusedCardIdx,
+    activeListLength,
+    displayedCourses,
+    getGridColumnCount
+  ]);
 
   return (
     <section className="catalog-grid-section minimalist">
@@ -155,7 +369,15 @@ export const CourseGrid = () => {
                 <div
                   key={`${item.courseId}_${item.lessonNum}`}
                   className="continue-card"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => handleOpenCourse(item.courseId, item.flatIndex)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleOpenCourse(item.courseId, item.flatIndex);
+                    }
+                  }}
                   title={`Resume ${item.lessonTitle}`}
                 >
                   <div className="continue-card-poster">
@@ -198,138 +420,76 @@ export const CourseGrid = () => {
         </div>
       )}
 
+      {/* INLINE CATEGORY FILTER TABS */}
+      <div className="catalog-category-tabs" role="tablist" aria-label="Course categories">
+        {CATEGORIES.map(cat => {
+          const isActive = selectedCategory === cat.key;
+          const count = categoryCounts[cat.key] || 0;
+          return (
+            <button
+              key={cat.key}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              className={`category-tab-btn ${isActive ? 'active' : ''}`}
+              onClick={() => handleCategoryTabClick(cat.key)}
+            >
+              <Icon name={cat.icon} size={13} />
+              <span>{cat.name}</span>
+              {count > 0 && <span className="category-tab-count">{count}</span>}
+            </button>
+          );
+        })}
+      </div>
+
       {/* STATUS / CATEGORY HEADER */}
       <div className="catalog-status-header">
         <div className="status-header-left">
           <h2 className="catalog-active-category-title">
-            {selectedCategory === 'saved'
-              ? 'Saved Lectures & Bookmarks'
-              : activeCategoryObj?.name || 'All Courses'}
+            {activeCategoryObj?.name || 'All Courses'}
           </h2>
           <span className="status-count-badge">
-            {selectedCategory === 'saved' ? bookmarks.length : filteredCourses.length}{' '}
-            {selectedCategory === 'saved' ? 'Saved' : 'Courses'}
+            {filteredCourses.length} Courses
           </span>
         </div>
 
-        {catalogSearch && (
-          <div className="search-active-pill">
-            <span>Query: &ldquo;{catalogSearch}&rdquo;</span>
-            <button
-              className="btn-clear-search-pill"
-              onClick={() => {
-                playUiClick();
-                setCatalogSearch('');
-              }}
-              title="Clear search query"
-            >
-              <Icon name="close" size={12} />
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* BOOKMARKS LIST VIEW */}
-      {selectedCategory === 'saved' ? (
-        <div className="bookmarks-view-stage">
-          {bookmarks.length === 0 ? (
-            <div className="bookmarks-empty-box">
-              <div className="empty-icon-wrap">
-                <Icon name="heart" size={28} />
-              </div>
-              <h3>No Saved Lectures Yet</h3>
-              <p>Bookmark any lecture while watching to quickly access your favorite topics and revisions here.</p>
+        <div className="status-header-right">
+          {catalogSearch && (
+            <div className="search-active-pill">
+              <span>Query: &ldquo;{catalogSearch}&rdquo;</span>
               <button
-                type="button"
-                className="btn-browse-courses"
+                className="btn-clear-search-pill"
                 onClick={() => {
                   playUiClick();
-                  setSelectedCategory('all');
-                  navigate('/');
+                  setCatalogSearch('');
                 }}
+                title="Clear search query"
               >
-                <Icon name="layers" size={15} />
-                <span>Browse All Courses</span>
+                <Icon name="close" size={12} />
               </button>
             </div>
-          ) : (
-            <div className="bookmarks-grid">
-              {bookmarks.map((bm, i) => {
-                const courseObj = coursesMeta?.find(c => c.id === bm.courseId);
-                const lessonTitle = bm.lessonTitle || bm.title || `Lesson #${bm.lessonNum}`;
-                const courseTitle = (bm.courseTitle || courseObj?.title || 'Masterclass').replace(/^\d+\.\s*/, '');
-                const hasPoster = courseObj?.poster && !courseObj.poster.includes('course-default-img.png');
-
-                return (
-                  <div
-                    key={`${bm.courseId}-${bm.lessonNum}-${i}`}
-                    className="bookmark-card-cyber"
-                    onClick={() => handleOpenCourse(bm.courseId, bm.flatIndex || 0)}
-                  >
-                    <div className="bm-card-media">
-                      {hasPoster ? (
-                        <img src={courseObj.poster} alt="" className="bm-card-poster" loading="lazy" decoding="async" />
-                      ) : (
-                        <div className="bm-card-fallback">
-                          <Icon name="play" size={28} className="bm-fallback-icon" />
-                        </div>
-                      )}
-                      <div className="bm-card-overlay">
-                        <span className="bm-play-pill">
-                          <Icon name="play" size={13} />
-                          <span>Watch</span>
-                        </span>
-                      </div>
-                      <div className="bm-badge-row">
-                        <span className="bm-num-badge">#{bm.lessonNum}</span>
-                        {courseObj?.language_name && (
-                          <span className="bm-lang-badge">{courseObj.language_name}</span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="bm-card-content">
-                      <span className="bm-course-name" title={courseTitle}>
-                        {courseTitle}
-                      </span>
-                      <h4 className="bm-lesson-name" title={lessonTitle}>
-                        {lessonTitle}
-                      </h4>
-
-                      <div className="bm-card-footer">
-                        <button
-                          type="button"
-                          className="btn-bm-play"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenCourse(bm.courseId, bm.flatIndex || 0);
-                          }}
-                        >
-                          <Icon name="play" size={12} />
-                          <span>Play Lecture</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-bm-remove"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleBookmark(bm);
-                          }}
-                          title="Remove from saved bookmarks"
-                        >
-                          <Icon name="heart" size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
           )}
+
+          <select
+            className="catalog-sort-select"
+            value={sortMode}
+            onChange={(e) => {
+              playUiClick();
+              setSortMode(e.target.value);
+            }}
+            aria-label="Sort or filter courses"
+          >
+            <option value="default">Sort: Default</option>
+            <option value="in-progress">In Progress Only</option>
+            <option value="most-lessons">Most Lessons</option>
+            <option value="fewest-lessons">Fewest Lessons</option>
+            <option value="az">Title: A–Z</option>
+          </select>
         </div>
-      ) : (
-        /* COURSE GRID CARDS */
-        <>
+      </div>
+
+      {/* COURSE GRID CARDS */}
+      <>
           {isLoadingMeta ? (
             <div className="courses-grid-skeleton">
               {[...Array(6)].map((_, i) => (
@@ -339,23 +499,52 @@ export const CourseGrid = () => {
           ) : filteredCourses.length === 0 ? (
             <div className="no-courses-found-box">
               <Icon name="search" size={36} className="text-dim" />
-              <h3>No courses match your filter</h3>
-              <p>No results found for &ldquo;{catalogSearch}&rdquo; in this category.</p>
-              <button
-                className="btn-reset-search"
-                onClick={() => {
-                  playUiClick();
-                  setCatalogSearch('');
-                  setSelectedCategory('all');
-                }}
-              >
-                Reset Search &amp; Show All Courses
-              </button>
+              <h3>
+                {sortMode === 'in-progress'
+                  ? 'No started courses here yet'
+                  : 'No courses match your filter'}
+              </h3>
+              <p>
+                {sortMode === 'in-progress'
+                  ? 'Open any course and mark a lesson complete to track it here.'
+                  : `No course titles matched \u201C${catalogSearch}\u201D in this category.`}
+              </p>
+              <div className="empty-search-actions">
+                {catalogSearch.trim() && (
+                  <button
+                    type="button"
+                    className="btn-search-lectures-handoff"
+                    onClick={() => {
+                      playUiClick();
+                      openCommandPalette(catalogSearch.trim());
+                    }}
+                  >
+                    <Icon name="search" size={14} />
+                    <span>Search inside all lectures for &ldquo;{catalogSearch.trim()}&rdquo;</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-reset-search"
+                  onClick={() => {
+                    playUiClick();
+                    setSortMode('default');
+                    setCatalogSearch('');
+                    setSelectedCategory('all');
+                  }}
+                >
+                  Reset Filters
+                </button>
+              </div>
             </div>
           ) : (
             <>
-              <div className="courses-grid-container">
-                {displayedCourses.map(course => {
+              <div
+                ref={gridContainerRef}
+                key={`${selectedCategory}-${sortMode}`}
+                className="courses-grid-container catalog-grid-fade-in"
+              >
+                {displayedCourses.map((course, idx) => {
                   const completedCount = progressData[course.id]?.completedLessons?.length || 0;
                   const progressPercent = course.total_lessons > 0 ? Math.round((completedCount / course.total_lessons) * 100) : 0;
 
@@ -365,6 +554,8 @@ export const CourseGrid = () => {
                       course={course}
                       onOpen={handleOpenCourse}
                       progressPercent={progressPercent}
+                      isKeyboardFocused={focusedCardIdx === idx}
+                      onFocusCard={() => setFocusedCardIdx(idx)}
                     />
                   );
                 })}
@@ -384,8 +575,7 @@ export const CourseGrid = () => {
               )}
             </>
           )}
-        </>
-      )}
+      </>
     </section>
   );
 };

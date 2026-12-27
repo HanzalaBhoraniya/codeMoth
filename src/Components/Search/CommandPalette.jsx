@@ -25,14 +25,13 @@ export const CommandPalette = () => {
   const {
     isCmdOpen,
     setIsCmdOpen,
+    cmdInitialQuery,
+    setCmdInitialQuery,
     coursesMeta,
     openCourse,
     changeTheme,
-    toggleSound,
-    soundOn,
     resumeData,
     setIsTheaterMode,
-    setSplitView,
     toggleCurriculum,
     exportUserDataBackup
   } = useCourse();
@@ -52,26 +51,39 @@ export const CommandPalette = () => {
   const inputRef = useRef(null);
   const activeItemRef = useRef(null);
 
-  // Lazy load full lectures database when command palette opens
+  // Focus and initialize query when command palette opens (defer lecture index fetch until user types)
   useEffect(() => {
     if (isCmdOpen) {
       if (inputRef.current) inputRef.current.focus();
-      setQuery('');
+      setQuery(cmdInitialQuery || '');
       setSelectedIndex(0);
+      if (cmdInitialQuery && setCmdInitialQuery) {
+        setCmdInitialQuery('');
+      }
 
       try {
         setRecentSearches(JSON.parse(localStorage.getItem('unlocked_recent_searches') || '[]'));
       } catch (e) {}
-
-      if (fullData.length === 0) {
-        setIsSearchingFull(true);
-        getFullSearchIndex().then(data => {
-          setFullData(data);
-          setIsSearchingFull(false);
-        });
-      }
     }
   }, [isCmdOpen]);
+
+  // Lazy-load slim lecture search index only when the user actually searches
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!isCmdOpen || trimmed.length < 2 || fullData.length > 0) return;
+
+    let cancelled = false;
+    setIsSearchingFull(true);
+    getFullSearchIndex().then(data => {
+      if (!cancelled) {
+        setFullData(data);
+        setIsSearchingFull(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isCmdOpen, query, fullData.length]);
 
   // Keep selected item visible while navigating with arrow keys
   useEffect(() => {
@@ -119,19 +131,6 @@ export const CommandPalette = () => {
       },
       {
         type: 'action',
-        id: 'act-playground',
-        title: '> Open Code Playground',
-        subtitle: 'Launch full in-browser coding IDE with compiler',
-        icon: 'code',
-        run: () => {
-          setSplitView('split-code');
-          if (resumeData?.courseId) {
-            navigate(`/course/${resumeData.courseId}?tab=code`);
-          }
-        }
-      },
-      {
-        type: 'action',
         id: 'act-shortcuts',
         title: '> View Keyboard Shortcuts',
         subtitle: 'Master fast keyboard workflow (VLC, YouTube & Pro controls)',
@@ -150,7 +149,7 @@ export const CommandPalette = () => {
         type: 'action',
         id: 'act-export',
         title: '> Export Learning Data (.json)',
-        subtitle: 'Download complete progress, bookmarks and notes backup',
+        subtitle: 'Download complete progress and playback settings backup',
         icon: 'download',
         run: () => exportUserDataBackup()
       },
@@ -177,14 +176,6 @@ export const CommandPalette = () => {
         subtitle: 'Emerald phosphor green monochrome aesthetic',
         icon: 'terminal',
         run: () => changeTheme('matrix-emerald')
-      },
-      {
-        type: 'action',
-        id: 'act-sound',
-        title: `Sound Effects: ${soundOn ? 'Turn OFF' : 'Turn ON'}`,
-        subtitle: 'Micro-tactile mechanical audio feedback',
-        icon: soundOn ? 'sound-off' : 'sound-on',
-        run: () => toggleSound()
       }
     ];
 
@@ -213,24 +204,29 @@ export const CommandPalette = () => {
         }
       }));
 
-    // Search deep lectures inside courses-full.json
+    // Search deep lectures inside slim search-index.json ([secTitle, [[num, title, isPdf], ...]])
     let matchedLessons = [];
-    if (fullData.length > 0) {
+    if (fullData.length > 0 && q.length >= 2) {
       for (const course of fullData) {
         if (!course.sections) continue;
         let flatIdx = 0;
         for (const sec of course.sections) {
-          for (const l of sec.lessons || []) {
-            if (l.title && l.title.toLowerCase().includes(q)) {
+          const secTitle = sec[0];
+          const lessons = sec[1] || [];
+          for (const l of lessons) {
+            const lessonNum = l[0];
+            const lessonTitle = l[1];
+            const isPdf = l[2] === 1;
+            if (lessonTitle && lessonTitle.toLowerCase().includes(q)) {
               matchedLessons.push({
                 type: 'lesson',
-                id: `${course.id}_${l.num}`,
-                title: l.title,
-                subtitle: `${course.title} • Module: ${sec.title}`,
-                icon: l.type === 'pdf' ? 'file-text' : 'play',
+                id: `${course.id}_${lessonNum}`,
+                title: lessonTitle,
+                subtitle: `${course.title} • Module: ${secTitle}`,
+                icon: isPdf ? 'file-text' : 'play',
                 run: () => {
                   openCourse(course.id, flatIdx);
-                  navigate(`/course/${course.id}?lesson=${l.num}`);
+                  navigate(`/course/${course.id}?lesson=${lessonNum}`);
                 }
               });
               if (matchedLessons.length >= 10) break;
@@ -244,14 +240,14 @@ export const CommandPalette = () => {
     }
 
     return [...filteredActions, ...matchedCourses, ...matchedLessons].slice(0, 15);
-  }, [query, coursesMeta, fullData, resumeData, soundOn, changeTheme, toggleSound, openCourse, setIsTheaterMode, setSplitView, toggleCurriculum, exportUserDataBackup, navigate]);
+  }, [query, coursesMeta, fullData, resumeData, changeTheme, openCourse, setIsTheaterMode, toggleCurriculum, exportUserDataBackup, navigate]);
 
   // Keyboard navigation
   const handleKeyDown = (e) => {
-    if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown' || (e.ctrlKey && e.key.toLowerCase() === 'n')) {
       e.preventDefault();
       setSelectedIndex(prev => (prev + 1) % Math.max(1, results.length));
-    } else if (e.key === 'ArrowUp') {
+    } else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key.toLowerCase() === 'p')) {
       e.preventDefault();
       setSelectedIndex(prev => (prev - 1 + results.length) % Math.max(1, results.length));
     } else if (e.key === 'Enter') {
