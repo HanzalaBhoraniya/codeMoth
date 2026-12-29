@@ -15,6 +15,7 @@ export const KeyboardController = () => {
     openCourse,
     closeCourse,
     currentCourse,
+    toggleCurriculum,
     isCmdOpen,
     isSupportModalOpen,
     setIsSupportModalOpen,
@@ -48,6 +49,18 @@ export const KeyboardController = () => {
     };
 
     const handleKeyDown = (e) => {
+      // Ctrl+B / Cmd+B: toggle sidebar (curriculum sidebar in courses, navigation drawer elsewhere)
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        clearChord();
+        if (location.pathname.startsWith('/course/') && currentCourse) {
+          toggleCurriculum();
+        } else {
+          window.dispatchEvent(new CustomEvent('codemoth:toggle-drawer'));
+        }
+        return;
+      }
+
       // Let inputs & modals handle their own keys (except Escape to blur)
       if (isTypingTarget(document.activeElement)) {
         if (e.key === 'Escape') {
@@ -195,6 +208,7 @@ export const KeyboardController = () => {
     chordActive,
     location.pathname,
     currentCourse,
+    toggleCurriculum,
     closeCourse,
     openCourse,
     resumeData,

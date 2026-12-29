@@ -3520,10 +3520,10 @@ html, body {
     rgba(0, 0, 0, 0.85) 100%
   );
   opacity: 0;
-  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), background 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   pointer-events: none;
 }
-.player-master-container.is-paused .glass-controls-overlay {
+.player-master-container.is-paused .glass-controls-overlay.visible {
   background: radial-gradient(circle at center, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.78) 100%);
 }
 .glass-controls-overlay.visible {
@@ -3532,6 +3532,7 @@ html, body {
 }
 .glass-controls-overlay.hidden {
   opacity: 0 !important;
+  background: transparent;
   pointer-events: none !important;
 }
 .player-master-container.cursor-hidden .glass-controls-overlay:not(.visible) {
@@ -3552,7 +3553,7 @@ html, body {
   pointer-events: auto;
 }
 .glass-controls-overlay.hidden * {
-  pointer-events: none;
+  pointer-events: none !important;
 }
 
 /* TOP STATUS BAR */

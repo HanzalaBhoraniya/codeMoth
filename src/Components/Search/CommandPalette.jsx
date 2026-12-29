@@ -31,7 +31,6 @@ export const CommandPalette = () => {
     openCourse,
     changeTheme,
     resumeData,
-    setIsTheaterMode,
     toggleCurriculum,
     exportUserDataBackup
   } = useCourse();
@@ -120,14 +119,6 @@ export const CommandPalette = () => {
             navigate(`/course/${resumeData.courseId}`);
           }
         }
-      },
-      {
-        type: 'action',
-        id: 'act-zen',
-        title: '> Toggle Zen / Cinema Mode',
-        subtitle: 'Maximize the video canvas and dim peripheral elements',
-        icon: 'maximize',
-        run: () => setIsTheaterMode(prev => !prev)
       },
       {
         type: 'action',
@@ -240,7 +231,7 @@ export const CommandPalette = () => {
     }
 
     return [...filteredActions, ...matchedCourses, ...matchedLessons].slice(0, 15);
-  }, [query, coursesMeta, fullData, resumeData, changeTheme, openCourse, setIsTheaterMode, toggleCurriculum, exportUserDataBackup, navigate]);
+  }, [query, coursesMeta, fullData, resumeData, changeTheme, openCourse, toggleCurriculum, exportUserDataBackup, navigate]);
 
   // Keyboard navigation
   const handleKeyDown = (e) => {

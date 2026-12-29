@@ -14,8 +14,6 @@ export const MediaPlayer = () => {
     changeSpeed,
     audioBoost,
     setAudioBoost,
-    isTheaterMode,
-    setIsTheaterMode,
     currentCourse,
     toggleLessonComplete,
     progressData,
@@ -161,6 +159,10 @@ export const MediaPlayer = () => {
   const previewVideoRef = useRef(null);
   const previewRafRef = useRef(null);
   const isDraggingRef = useRef(false);
+  const isPlayingRef = useRef(false);
+  const showSettingsSheetRef = useRef(false);
+  const showStatsModalRef = useRef(false);
+  const showShortcutsModalRef = useRef(false);
   const [speedToast, setSpeedToast] = useState(null);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const [showSettingsSheet, setShowSettingsSheet] = useState(false);
@@ -190,6 +192,23 @@ export const MediaPlayer = () => {
   const [centerHud, setCenterHud] = useState(null); // { icon, label, key }
   const hudTimerRef = useRef(null);
   const lastSavedTimeRef = useRef(0);
+
+  // Keep refs synchronized for timeout callbacks and pointer handlers
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
+
+  useEffect(() => {
+    showSettingsSheetRef.current = showSettingsSheet;
+  }, [showSettingsSheet]);
+
+  useEffect(() => {
+    showStatsModalRef.current = showStatsModal;
+  }, [showStatsModal]);
+
+  useEffect(() => {
+    showShortcutsModalRef.current = showShortcutsModal;
+  }, [showShortcutsModal]);
 
   const triggerBezelHud = useCallback((icon, label) => {
     if (hudTimerRef.current) clearTimeout(hudTimerRef.current);
@@ -364,51 +383,79 @@ export const MediaPlayer = () => {
     };
   }, []);
 
-  // Auto-hide controls & cursor after 2.5s inactivity during playback (Desktop Mouse Only)
-  const handleUserActivity = useCallback(() => {
-    const isMobile = isTouchOnlyDevice || (typeof window !== 'undefined' && window.innerWidth <= 768);
-    if (isMobile) return; // Touch devices use tap-to-toggle, not mousemove!
+  const isMobileMode = useCallback(
+    () => isTouchOnlyDevice || (typeof window !== 'undefined' && window.innerWidth <= 768),
+    [isTouchOnlyDevice]
+  );
 
-    setShowControls(true);
-    setIsCursorHidden(false);
-    if (hideControlsTimeoutRef.current) clearTimeout(hideControlsTimeoutRef.current);
+  const isOverlayLockedOpen = useCallback(
+    () =>
+      isDraggingRef.current ||
+      showSettingsSheetRef.current ||
+      showStatsModalRef.current ||
+      showShortcutsModalRef.current,
+    []
+  );
 
-    if (isPlaying && !isDraggingRef.current) {
-      hideControlsTimeoutRef.current = setTimeout(() => {
-        setShowControls(false);
-        setShowSpeedMenu(false);
-        setIsCursorHidden(true);
-      }, 2500);
-    }
-  }, [isPlaying, isTouchOnlyDevice]);
-
-  // Reveal controls & cursor whenever playback is paused, and auto-hide after 2.5s when playback starts
-  useEffect(() => {
+  const clearHideControlsTimer = useCallback(() => {
     if (hideControlsTimeoutRef.current) {
       clearTimeout(hideControlsTimeoutRef.current);
       hideControlsTimeoutRef.current = null;
     }
+  }, []);
 
-    if (!isPlaying) {
-      setIsCursorHidden(false);
-      setShowControls(true);
-    } else {
-      // Auto-hide controls after 2.5s on play/resume (e.g. Space bar) with zero mouse movement needed
+  const scheduleHideControls = useCallback(
+    (delayMs) => {
+      clearHideControlsTimer();
+      if (isOverlayLockedOpen()) return;
+      const delay = delayMs ?? (isMobileMode() ? 3000 : 2500);
       hideControlsTimeoutRef.current = setTimeout(() => {
-        if (!isDraggingRef.current) {
-          setShowControls(false);
-          setShowSpeedMenu(false);
+        if (isOverlayLockedOpen()) return;
+        setShowControls(false);
+        setShowSpeedMenu(false);
+        if (isPlayingRef.current) {
           setIsCursorHidden(true);
         }
-      }, 2500);
+      }, delay);
+    },
+    [clearHideControlsTimer, isMobileMode, isOverlayLockedOpen]
+  );
+
+  // Auto-hide controls after inactivity (playing or paused) on Desktop Mouse
+  const handleUserActivity = useCallback(() => {
+    if (isMobileMode()) return; // Touch devices use tap-to-toggle, not mousemove!
+
+    setShowControls(true);
+    setIsCursorHidden(false);
+    scheduleHideControls(2500);
+  }, [isMobileMode, scheduleHideControls]);
+
+  // Show controls briefly on play/pause state changes, then auto-hide after inactivity.
+  // Keep controls visible while dragging scrubber or while Settings sheet/modal is open,
+  // and resume auto-hide as soon as they close or release.
+  useEffect(() => {
+    if (isDraggingScrubber || showSettingsSheet || showStatsModal || showShortcutsModal) {
+      clearHideControlsTimer();
+      setIsCursorHidden(false);
+      setShowControls(true);
+      return;
     }
 
-    return () => {
-      if (hideControlsTimeoutRef.current) {
-        clearTimeout(hideControlsTimeoutRef.current);
-      }
-    };
-  }, [isPlaying]);
+    setIsCursorHidden(false);
+    setShowControls(true);
+    scheduleHideControls(isMobileMode() ? 3000 : 2500);
+
+    return clearHideControlsTimer;
+  }, [
+    isPlaying,
+    isDraggingScrubber,
+    showSettingsSheet,
+    showStatsModal,
+    showShortcutsModal,
+    isMobileMode,
+    scheduleHideControls,
+    clearHideControlsTimer
+  ]);
 
   // Toggle Play / Pause
   const togglePlay = useCallback(() => {
@@ -466,44 +513,31 @@ export const MediaPlayer = () => {
   };
 
   // Single Source of Truth for Player Tap / Click
-  // Mobile: Tapping video toggles YouTube-style controls overlay. Tapping when paused starts playback.
-  // Desktop: Clicking video toggles Play/Pause.
+  // Mobile/Touch: Tapping blank video toggles controls visibility (3s auto-hide when shown)
+  // without accidentally resuming playback; center Play button handles play/pause.
+  // Desktop: Clicking blank video toggles Play/Pause.
   const handlePlayerTap = useCallback((e) => {
     // If clicking a button, scrubber, modal, or interactive element, ignore
-    if (e.target.closest('button, .scrubber-bar-container, a, input, select, .speed-menu-dropdown, .player-settings-sheet, .player-settings-backdrop')) {
+    if (e.target.closest('button, .scrubber-bar-container, a, input, select, .speed-menu-dropdown, .player-settings-sheet, .player-settings-backdrop, .stream-error-overlay, .auto-next-overlay, .modal-backdrop-cyber')) {
       return;
     }
 
-    const isMobile = isTouchOnlyDevice || (typeof window !== 'undefined' && window.innerWidth <= 768);
-    if (isMobile) {
+    if (isMobileMode()) {
       e.stopPropagation();
       setIsCursorHidden(false);
 
-      if (!isPlaying) {
-        togglePlay();
-        return;
-      }
-
       setShowControls((prev) => {
         const next = !prev;
-        if (hideControlsTimeoutRef.current) {
-          clearTimeout(hideControlsTimeoutRef.current);
-          hideControlsTimeoutRef.current = null;
-        }
-        if (next) {
-          hideControlsTimeoutRef.current = setTimeout(() => {
-            if (!isDraggingRef.current) {
-              setShowControls(false);
-              setShowSpeedMenu(false);
-            }
-          }, 3500);
+        clearHideControlsTimer();
+        if (next && !isOverlayLockedOpen()) {
+          scheduleHideControls(3000);
         }
         return next;
       });
     } else {
       togglePlay();
     }
-  }, [isPlaying, isTouchOnlyDevice, togglePlay]);
+  }, [isMobileMode, clearHideControlsTimer, isOverlayLockedOpen, scheduleHideControls, togglePlay]);
 
   const handleRetryStream = () => {
     playUiClick();
@@ -803,6 +837,8 @@ export const MediaPlayer = () => {
   // Scrubber Pointer Events (Drag & Scrub with pointer capture)
   const handleTimelinePointerDown = (e) => {
     e.preventDefault();
+    clearHideControlsTimer();
+    setShowControls(true);
     setIsDraggingScrubber(true);
     isDraggingRef.current = true;
     try {
@@ -980,17 +1016,13 @@ export const MediaPlayer = () => {
           e.preventDefault();
           toggleFullscreen();
           break;
-        case 't':
+        case 'i':
           e.preventDefault();
-          setIsTheaterMode(prev => !prev);
+          togglePiP();
           break;
         case 'p':
           e.preventDefault();
-          if (e.shiftKey) {
-            prevLesson();
-          } else {
-            togglePiP();
-          }
+          prevLesson();
           break;
         case '[':
         case '<':
@@ -1022,7 +1054,7 @@ export const MediaPlayer = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePlay, seekRelative, toggleMute, toggleFullscreen, togglePiP, handleSpeedChange, playbackSpeed, nextLesson, prevLesson, setIsTheaterMode, seekStepSeconds]);
+  }, [togglePlay, seekRelative, toggleMute, toggleFullscreen, togglePiP, handleSpeedChange, playbackSpeed, nextLesson, prevLesson, seekStepSeconds]);
 
   // Sleep Timer countdown
   useEffect(() => {
@@ -1044,25 +1076,24 @@ export const MediaPlayer = () => {
   return (
     <div
       ref={containerRef}
-      className={`player-master-container ${isPlaying ? 'is-playing' : 'is-paused'} ${isTheaterMode ? 'theater-mode' : ''} ${isFullscreen ? 'fullscreen-mode' : ''} ${isCursorHidden && isPlaying ? 'cursor-hidden' : ''}`}
+      className={`player-master-container ${isPlaying ? 'is-playing' : 'is-paused'} ${isFullscreen ? 'fullscreen-mode' : ''} ${isCursorHidden && isPlaying ? 'cursor-hidden' : ''}`}
       onClick={handlePlayerTap}
       onMouseEnter={() => {
-        const isMobile = isTouchOnlyDevice || (typeof window !== 'undefined' && window.innerWidth <= 768);
-        if (isMobile) return;
+        if (isMobileMode()) return;
         setShowControls(true);
         setIsCursorHidden(false);
+        scheduleHideControls(2500);
       }}
       onMouseMove={handleUserActivity}
       onMouseLeave={() => {
-        const isMobile = isTouchOnlyDevice || (typeof window !== 'undefined' && window.innerWidth <= 768);
-        if (isMobile) return;
-        if (!isDraggingRef.current) {
+        if (isMobileMode()) return;
+        if (!isOverlayLockedOpen()) {
+          clearHideControlsTimer();
           setShowControls(false);
           setShowSpeedMenu(false);
-          if (hideControlsTimeoutRef.current) clearTimeout(hideControlsTimeoutRef.current);
         }
       }}
-      style={{ aspectRatio: isTheaterMode || isFullscreen ? 'auto' : aspectRatio }}
+      style={{ aspectRatio: isFullscreen ? 'auto' : aspectRatio }}
     >
       {/* 1. AMBIENT GLOW BACKDROP (Ambilight Engine - Desktop Only) */}
       {!isTouchOnlyDevice && (
@@ -1264,8 +1295,7 @@ export const MediaPlayer = () => {
 
       {/* 6. GLASS CONTROLS OVERLAY */}
       <div
-        className={`glass-controls-overlay ${showControls || !isPlaying ? 'visible' : 'hidden'}`}
-        onClick={handlePlayerTap}
+        className={`glass-controls-overlay ${showControls ? 'visible' : 'hidden'}`}
       >
         {/* TOP STATUS BAR */}
         <div className="controls-top-bar">
@@ -1479,7 +1509,7 @@ export const MediaPlayer = () => {
               </div>
             </div>
 
-            {/* RIGHT: Settings Gear / Theater / Fullscreen (Sleek Decluttered YouTube PC Layout) */}
+            {/* RIGHT: Settings Gear / Fullscreen (Sleek Decluttered YouTube PC Layout) */}
             <div className="ctrl-right">
               {/* YouTube-Style Settings Gear (Desktop Only - Mobile uses gear in top bar) */}
               <button
@@ -1494,18 +1524,6 @@ export const MediaPlayer = () => {
                 aria-label="Playback Settings"
               >
                 <Icon name="settings" size={18} />
-              </button>
-
-              {/* Theater Mode (Desktop Only) */}
-              <button
-                className={`ctrl-btn desktop-only-control ${isTheaterMode ? 'active-icon' : ''}`}
-                onClick={() => {
-                  playUiClick();
-                  setIsTheaterMode(prev => !prev);
-                }}
-                title="Theater Stage (T)"
-              >
-                <Icon name="theater" size={18} />
               </button>
 
               {/* Fullscreen (Both Mobile & Desktop) */}
@@ -1801,12 +1819,12 @@ export const MediaPlayer = () => {
                 <span>Toggle Fullscreen</span>
               </div>
               <div className="shortcut-row">
-                <kbd>T</kbd>
-                <span>Theater Mode</span>
+                <kbd>I</kbd>
+                <span>Picture-in-Picture</span>
               </div>
               <div className="shortcut-row">
-                <kbd>P</kbd>
-                <span>Picture-in-Picture</span>
+                <kbd>N</kbd> / <kbd>P</kbd>
+                <span>Next / Previous Lecture</span>
               </div>
               <div className="shortcut-row">
                 <kbd>M</kbd>

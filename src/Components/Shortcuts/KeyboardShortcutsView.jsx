@@ -45,6 +45,11 @@ export const KeyboardShortcutsView = () => {
           description: 'Go back to the previous page'
         },
         {
+          keys: ['Ctrl', 'B'],
+          altKeys: ['⌘', 'B'],
+          description: 'Toggle curriculum sidebar (in course) or navigation drawer'
+        },
+        {
           keys: ['Alt', 'M'],
           description: 'Toggle the navigation drawer from anywhere'
         },
@@ -100,7 +105,8 @@ export const KeyboardShortcutsView = () => {
           description: 'Focus curriculum search (auto-opens sidebar if hidden; ↓ enters lessons)'
         },
         {
-          keys: ['D'],
+          keys: ['Ctrl', 'B'],
+          altKeys: ['D'],
           description: 'Show or hide the curriculum sidebar'
         },
         {
@@ -112,8 +118,8 @@ export const KeyboardShortcutsView = () => {
           description: 'Mark current lecture complete and advance to next'
         },
         {
-          keys: ['E'],
-          description: 'Open External Player options (Enter copies link, Esc closes)'
+          keys: ['Shift', 'D'],
+          description: 'Download current video lecture (press again to cancel)'
         },
         {
           keys: ['↑', '↓'],
@@ -160,11 +166,7 @@ export const KeyboardShortcutsView = () => {
           description: 'Toggle full-screen video mode'
         },
         {
-          keys: ['T'],
-          description: 'Toggle theater stage viewing mode'
-        },
-        {
-          keys: ['P'],
+          keys: ['I'],
           description: 'Toggle Picture-in-Picture floating player'
         },
         {
@@ -177,7 +179,7 @@ export const KeyboardShortcutsView = () => {
           description: 'Advance to next lecture in curriculum'
         },
         {
-          keys: ['Shift', 'P'],
+          keys: ['P'],
           description: 'Return to previous lecture in curriculum'
         }
       ]

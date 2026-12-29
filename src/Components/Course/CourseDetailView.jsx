@@ -29,8 +29,6 @@ export const CourseDetailView = () => {
 
   const [downloadProgress, setDownloadProgress] = useState(null);
   const downloadAbortRef = useRef(null);
-  const [showExternalModal, setShowExternalModal] = useState(false);
-  const externalCopyBtnRef = useRef(null);
 
   // 1. URL -> State synchronization (on load or browser Back/Forward)
   const isInitialSyncDone = useRef(false);
@@ -175,108 +173,11 @@ export const CourseDetailView = () => {
     }
   };
 
-  // Generate .m3u playlist on explicit user request only (NO auto-download spam)
-  const handleDownloadM3U = () => {
-    if (!currentLesson || !currentLesson.url) return;
-    playUiClick();
-    setShowExternalModal(false);
-    const sanitizedTitle = (currentLesson.title || 'lecture').replace(/[^\w\s.-]/g, '_').trim();
-    const fileName = `${String(currentLesson.num).padStart(2, '0')}. ${sanitizedTitle}.m3u`;
-    const m3uContent = `#EXTM3U\n#EXTINF:-1,${currentLesson.title}\n${currentLesson.url}\n`;
-    const blob = new Blob([m3uContent], { type: 'audio/x-mpegurl;charset=utf-8' });
-    const blobUrl = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = blobUrl;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(blobUrl);
-    showToast(`Playlist "${fileName}" downloaded.`);
-  };
-
-  // Copy Direct Network Stream URL
-  const handleCopyStreamUrl = () => {
-    if (!currentLesson || !currentLesson.url) return;
-    playUiClick();
-    setShowExternalModal(false);
-    navigator.clipboard.writeText(currentLesson.url);
-    showToast(`Stream URL copied! Paste in VLC (Ctrl+N) or use Pop-Out PiP`);
-  };
-
-  // Launch directly via registered VLC protocol
-  const handleLaunchVLC = () => {
-    if (!currentLesson || !currentLesson.url) return;
-    playUiClick();
-    setShowExternalModal(false);
-    showToast(`Launching in VLC Media Player...`);
-    try {
-      const protoLink = document.createElement('a');
-      protoLink.href = `vlc://${currentLesson.url}`;
-      protoLink.style.display = 'none';
-      document.body.appendChild(protoLink);
-      protoLink.click();
-      setTimeout(() => document.body.removeChild(protoLink), 500);
-    } catch (err) {
-      console.warn('VLC protocol launch error:', err);
-    }
-  };
-
-  // Launch directly via registered PotPlayer protocol
-  const handleLaunchPotPlayer = () => {
-    if (!currentLesson || !currentLesson.url) return;
-    playUiClick();
-    setShowExternalModal(false);
-    showToast(`Launching in PotPlayer...`);
-    try {
-      const protoLink = document.createElement('a');
-      protoLink.href = `potplayer://${currentLesson.url}`;
-      protoLink.style.display = 'none';
-      document.body.appendChild(protoLink);
-      protoLink.click();
-      setTimeout(() => document.body.removeChild(protoLink), 500);
-    } catch (err) {
-      console.warn('PotPlayer launch error:', err);
-    }
-  };
-
-  // Handle External Player action (copy URL + attempt protocol launch + open modal with options)
-  const handleExternalClick = () => {
-    if (!currentLesson || !currentLesson.url) return;
-    playUiClick();
-
-    // 1. Copy direct stream URL to clipboard
-    try {
-      navigator.clipboard.writeText(currentLesson.url);
-    } catch (_) {}
-
-    // 2. Clear toast notification
-    showToast('Stream URL copied! Paste in VLC (Ctrl+N) or use Pop-Out PiP');
-
-    // 3. Open External Player options modal
-    setShowExternalModal(true);
-  };
-
-  // Autofocus primary action button when External Player modal opens
-  useEffect(() => {
-    if (showExternalModal && externalCopyBtnRef.current) {
-      externalCopyBtnRef.current.focus();
-    }
-  }, [showExternalModal]);
-
-  // Course-level power-user shortcuts: c (complete), d (sidebar), e (external), / (filter), Shift+N (complete & next), Esc (close modal)
+  // Course-level power-user shortcuts: c (complete), d (sidebar), Shift+D (download), / (filter), Shift+N (complete & next)
   useEffect(() => {
     if (!currentCourse) return;
 
     const handleCourseKeyDown = (e) => {
-      if (showExternalModal) {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          setShowExternalModal(false);
-        }
-        return;
-      }
-
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) {
         return;
@@ -299,12 +200,12 @@ export const CourseDetailView = () => {
       } else if (lower === 'd' && !e.shiftKey) {
         e.preventDefault();
         toggleCurriculum();
+      } else if (lower === 'd' && e.shiftKey && activeLesson && !isPdf && activeLesson.url) {
+        e.preventDefault();
+        handleDownloadVideo();
       } else if (lower === 'c' && !e.shiftKey && activeLesson) {
         e.preventDefault();
         toggleLessonComplete(activeLesson.num);
-      } else if (lower === 'e' && !e.shiftKey && activeLesson && !isPdf && activeLesson.url) {
-        e.preventDefault();
-        handleExternalClick();
       } else if (lower === 'n' && e.shiftKey && activeLesson) {
         e.preventDefault();
         const isDone = (progressData?.[currentCourse.id]?.completedLessons || []).includes(activeLesson.num);
@@ -321,7 +222,6 @@ export const CourseDetailView = () => {
     currentCourse,
     flatLessons,
     currentFlatIndex,
-    showExternalModal,
     isCurriculumVisible,
     isPdf,
     progressData,
@@ -467,7 +367,7 @@ export const CourseDetailView = () => {
                     playUiClick();
                     prevLesson();
                   }}
-                  title="Previous Lecture (Shift+P)"
+                  title="Previous Lecture (P)"
                 >
                   <Icon name="skip-back" size={13} />
                   <span>Prev</span>
@@ -493,15 +393,16 @@ export const CourseDetailView = () => {
                 </button>
               </div>
 
-              {/* Play in External Player (VLC / PotPlayer) - Desktop Only */}
+              {/* Download Lecture Video */}
               {!isPdf && currentLesson?.url && (
                 <button
+                  type="button"
                   className="btn-hud-action desktop-only-action"
-                  onClick={handleExternalClick}
-                  title="Open this video in VLC, PotPlayer, or MPV"
+                  onClick={handleDownloadVideo}
+                  title={downloadProgress !== null ? 'Click to cancel download' : 'Download lecture video (Shift+D)'}
                 >
-                  <Icon name="external-link" size={14} />
-                  <span>External</span>
+                  <Icon name={downloadProgress !== null ? 'x' : 'download'} size={14} />
+                  <span>{downloadProgress !== null ? `${downloadProgress}%` : 'Download'}</span>
                 </button>
               )}
             </div>
@@ -516,130 +417,6 @@ export const CourseDetailView = () => {
         )}
       </div>
 
-      {/* EXTERNAL PLAYER MODAL */}
-      {showExternalModal && (
-        <div className="modal-backdrop-cyber" onClick={() => setShowExternalModal(false)}>
-          <div className="cyber-dialog-box" onClick={e => e.stopPropagation()} style={{ maxWidth: '520px' }}>
-            <div className="dialog-header">
-              <div className="dialog-title">
-                <Icon name="external-link" size={16} />
-                <span>EXTERNAL VIDEO PLAYER</span>
-              </div>
-              <button className="btn-close-dialog" onClick={() => setShowExternalModal(false)}>
-                <Icon name="x" size={16} />
-              </button>
-            </div>
-
-            <div style={{ padding: '20px', color: 'var(--text-secondary)', fontSize: '13px', lineHeight: 1.6 }}>
-              <div style={{
-                background: 'rgba(56, 189, 248, 0.06)',
-                border: '1px solid rgba(56, 189, 248, 0.2)',
-                borderRadius: '10px',
-                padding: '12px 14px',
-                marginBottom: '16px',
-                color: 'var(--text-main)'
-              }}>
-                <div style={{ fontWeight: 700, marginBottom: '4px', color: 'var(--accent-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Icon name="clapperboard" size={15} />
-                  <span>Stream in your preferred desktop media player</span>
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                  Play natively in <strong>VLC Media Player, PotPlayer, MPV, KMPlayer</strong> with zero browser overhead.
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {/* Method 1: Copy Stream URL */}
-                <button
-                  ref={externalCopyBtnRef}
-                  type="button"
-                  className="btn-cyber-primary"
-                  onClick={handleCopyStreamUrl}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '10px',
-                    padding: '12px 16px',
-                    borderRadius: '10px',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Icon name="copy" size={16} />
-                  <span>Copy Stream Link</span>
-                </button>
-
-                {/* Method 2: Launch in VLC */}
-                <button
-                  type="button"
-                  className="btn-tool-minimal"
-                  onClick={handleLaunchVLC}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    padding: '10px 14px',
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    fontSize: '13px'
-                  }}
-                >
-                  <Icon name="play" size={14} />
-                  <span>Open in VLC</span>
-                </button>
-
-                {/* Method 3: Launch in PotPlayer */}
-                <button
-                  type="button"
-                  className="btn-tool-minimal"
-                  onClick={handleLaunchPotPlayer}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    padding: '10px 14px',
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    fontSize: '13px'
-                  }}
-                >
-                  <Icon name="play" size={14} />
-                  <span>Open in PotPlayer</span>
-                </button>
-
-                {/* Method 4: Optional .m3u Playlist Download */}
-                <button
-                  type="button"
-                  className="btn-tool-minimal"
-                  onClick={handleDownloadM3U}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    padding: '10px 14px',
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    fontSize: '13px',
-                    color: 'var(--text-dim)'
-                  }}
-                >
-                  <Icon name="download" size={14} />
-                  <span>Download .M3U Playlist</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="dialog-footer">
-              <button className="btn-tool-minimal" onClick={() => setShowExternalModal(false)}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

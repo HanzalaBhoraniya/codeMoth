@@ -67,7 +67,6 @@ export const CourseProvider = ({ children }) => {
   // Player & UI Preferences
   const [playbackSpeed, setPlaybackSpeed] = useState(getStoredSpeed);
   const [audioBoost, setAudioBoost] = useState(1.0); // 1.0 = normal, up to 2.0 = 200% boost
-  const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [resumeData, setResumeData] = useState(getStoredResume);
   const [progressData, setProgressData] = useState(getStoredProgress);
 
@@ -593,8 +592,6 @@ export const CourseProvider = ({ children }) => {
     changeSpeed,
     audioBoost,
     setAudioBoost,
-    isTheaterMode,
-    setIsTheaterMode,
     resumeData,
     progressData,
     toggleLessonComplete,
@@ -659,7 +656,6 @@ export const CourseProvider = ({ children }) => {
     playbackSpeed,
     changeSpeed,
     audioBoost,
-    isTheaterMode,
     resumeData,
     progressData,
     toggleLessonComplete,
