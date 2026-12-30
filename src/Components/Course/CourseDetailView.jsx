@@ -86,8 +86,8 @@ export const CourseDetailView = () => {
 
   // Determine if curriculum should be visible
   const isCurriculumVisible = useMemo(() => {
-    // On mobile devices (<= 768px), the curriculum is ALWAYS visible below the video (like YouTube playlist)
-    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+    // On mobile devices (< 720px), the curriculum is ALWAYS visible below the video (like YouTube playlist)
+    if (typeof window !== 'undefined' && window.innerWidth < 720) {
       return true;
     }
     if (isCurriculumManualOpen !== null) return isCurriculumManualOpen;

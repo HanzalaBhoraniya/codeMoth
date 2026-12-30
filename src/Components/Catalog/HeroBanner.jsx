@@ -19,6 +19,8 @@ export const HeroBanner = () => {
   const textMeasureRefs = useRef([]);
   const {
     resumeData,
+    continueLearningList,
+    selectedCategory,
     openCourse,
     openCommandPalette,
     catalogSearch,
@@ -26,6 +28,9 @@ export const HeroBanner = () => {
     isPageVisible,
     isFullscreenActive
   } = useCourse();
+
+  const isShelfVisible = (continueLearningList?.length || 0) > 0 && !catalogSearch && selectedCategory === 'all';
+  const syncedResume = (continueLearningList && continueLearningList.length > 0) ? continueLearningList[0] : resumeData;
 
   const [index, setIndex] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(true);
@@ -121,9 +126,13 @@ export const HeroBanner = () => {
   }, []);
 
   const handleResume = () => {
-    if (!resumeData) return;
-    openCourse(resumeData.courseId, typeof resumeData.flatIndex === 'number' ? resumeData.flatIndex : null);
-    navigate(`/course/${resumeData.courseId}`);
+    if (!syncedResume) return;
+    openCourse(
+      syncedResume.courseId,
+      typeof syncedResume.flatIndex === 'number' ? syncedResume.flatIndex : null,
+      syncedResume.lessonNum ?? null
+    );
+    navigate(`/course/${syncedResume.courseId}${syncedResume.lessonNum ? `?lesson=${syncedResume.lessonNum}` : ''}`);
   };
 
   const translateY = `${index * 1.8}em`;
@@ -224,8 +233,8 @@ export const HeroBanner = () => {
         </div>
       </div>
 
-      {/* PRIMARY ACTION: RESUME STREAM */}
-      {resumeData && (
+      {/* PRIMARY ACTION: RESUME STREAM (hidden when Continue Learning shelf is already visible) */}
+      {syncedResume && !isShelfVisible && (
         <div className="resume-stream-action-box">
           <button className="btn-resume-stream" onClick={handleResume}>
             <span className="resume-live-eq" aria-hidden="true">
@@ -234,7 +243,7 @@ export const HeroBanner = () => {
               <i />
             </span>
             <span className="resume-label">RESUME:</span>
-            <span className="resume-title-truncate">{resumeData.lessonTitle || resumeData.courseTitle}</span>
+            <span className="resume-title-truncate">{syncedResume.lessonTitle || syncedResume.courseTitle}</span>
             <span className="resume-arrow-icon">
               <Icon name="chevron-right" size={14} />
             </span>

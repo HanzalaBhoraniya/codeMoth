@@ -258,11 +258,12 @@ export const CourseGrid = () => {
         return;
       }
 
-      // r: resume last watched lecture
+      // r: resume last watched lecture (synced with Continue Learning shelf)
       if (lower === 'r') {
-        if (resumeData) {
+        const target = (continueLearningList && continueLearningList.length > 0) ? continueLearningList[0] : resumeData;
+        if (target) {
           e.preventDefault();
-          handleOpenCourse(resumeData.courseId, typeof resumeData.flatIndex === 'number' ? resumeData.flatIndex : null);
+          handleOpenCourse(target.courseId, typeof target.flatIndex === 'number' ? target.flatIndex : null);
         }
         return;
       }
@@ -339,6 +340,7 @@ export const CourseGrid = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     handleCategoryTabClick,
+    continueLearningList,
     resumeData,
     showToast,
     focusedCardIdx,

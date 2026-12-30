@@ -386,7 +386,7 @@ export const MediaPlayer = () => {
   }, []);
 
   const isMobileMode = useCallback(
-    () => isTouchOnlyDevice || (typeof window !== 'undefined' && window.innerWidth <= 768),
+    () => isTouchOnlyDevice || (typeof window !== 'undefined' && window.innerWidth < 720),
     [isTouchOnlyDevice]
   );
 

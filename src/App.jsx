@@ -13,7 +13,8 @@ const CourseDetailView = lazy(() => import('./Components/Course/CourseDetailView
 const SettingsView = lazy(() => import('./Components/Settings/SettingsView').then(m => ({ default: m.SettingsView })));
 const KeyboardShortcutsView = lazy(() => import('./Components/Shortcuts/KeyboardShortcutsView').then(m => ({ default: m.KeyboardShortcutsView })));
 const CommandPalette = lazy(() => import('./Components/Search/CommandPalette').then(m => ({ default: m.CommandPalette })));
-const SupportModal = lazy(() => import('./Components/Common/SupportModal').then(m => ({ default: m.SupportModal })));
+const loadSupportModal = () => import('./Components/Common/SupportModal').then(m => ({ default: m.SupportModal }));
+const SupportModal = lazy(loadSupportModal);
 
 function formatPipTime(seconds) {
   if (!seconds || isNaN(seconds)) return '00:00';
@@ -65,7 +66,8 @@ function FloatingPiPPlayer() {
         duration: resumeDuration
       });
     }
-    openCourse(pipVideo.courseId, pipVideo.flatIndex, pipVideo.lessonNum, true);
+    const wasPlaying = videoRef.current ? !videoRef.current.paused : isPlaying;
+    openCourse(pipVideo.courseId, pipVideo.flatIndex, pipVideo.lessonNum, wasPlaying);
     navigate(`/course/${pipVideo.courseId}?lesson=${pipVideo.lessonNum}`);
     closePiP();
   };
@@ -146,10 +148,31 @@ function FloatingPiPPlayer() {
           </span>
         </div>
         <div className="pip-actions-row">
-          <button className="btn-pip-expand" onClick={handleExpand} title="Restore full course view">
+          <button
+            type="button"
+            className="btn-pip-toggle-play"
+            onClick={togglePlay}
+            title={isPlaying ? 'Pause' : 'Play'}
+            aria-label={isPlaying ? 'Pause video' : 'Play video'}
+          >
+            <Icon name={isPlaying ? 'pause' : 'play'} size={13} />
+          </button>
+          <button
+            type="button"
+            className="btn-pip-expand"
+            onClick={handleExpand}
+            title="Restore full course view"
+            aria-label="Expand mini player"
+          >
             <Icon name="maximize" size={13} />
           </button>
-          <button className="btn-pip-close" onClick={closePiP} title="Close mini player">
+          <button
+            type="button"
+            className="btn-pip-close"
+            onClick={closePiP}
+            title="Close mini player"
+            aria-label="Close mini player"
+          >
             <Icon name="x" size={13} />
           </button>
         </div>
@@ -298,6 +321,16 @@ function CatalogView() {
     }
   }, [currentCourse, closeCourse]);
 
+  // Preload SupportModal on idle so clicking Support feels instantaneous
+  useEffect(() => {
+    const schedule = window.requestIdleCallback || ((cb) => setTimeout(cb, 1500));
+    const cancel = window.cancelIdleCallback || clearTimeout;
+    const id = schedule(() => {
+      loadSupportModal().catch(() => {});
+    });
+    return () => cancel(id);
+  }, []);
+
   return (
     <div className="catalog-flow-wrapper">
       <HeroBanner />
@@ -331,6 +364,8 @@ function CatalogView() {
           <button
             type="button"
             className="footer-link-btn"
+            onMouseEnter={() => { loadSupportModal().catch(() => {}); }}
+            onFocus={() => { loadSupportModal().catch(() => {}); }}
             onClick={() => {
               setIsSupportModalOpen(true);
             }}

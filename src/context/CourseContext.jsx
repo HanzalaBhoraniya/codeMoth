@@ -176,14 +176,16 @@ export const CourseProvider = ({ children }) => {
     setPipVideo(null);
   }, []);
 
-  // Theme switch (Manual selection pauses auto-cycling)
+  // Theme switch (Manual selection pauses auto-cycling & uses snappy 250ms transition)
   const changeTheme = useCallback((newTheme) => {
     const idx = THEME_CYCLE.indexOf(newTheme);
     if (idx !== -1) {
       setThemeIndex(idx);
     }
-    setTheme(newTheme);
+    document.documentElement.setAttribute('data-auto-theme', 'false');
     setIsAutoTheme(false);
+    localStorage.setItem('unlocked_auto_theme', 'false');
+    setTheme(newTheme);
     saveStoredTheme(newTheme);
     playUiClick();
     showToast(`Theme switched to ${newTheme.toUpperCase()} (Auto-loop paused)`);
@@ -227,6 +229,7 @@ export const CourseProvider = ({ children }) => {
     setIsAutoTheme(prev => {
       const next = forceVal !== null ? forceVal : !prev;
       localStorage.setItem('unlocked_auto_theme', next ? 'true' : 'false');
+      document.documentElement.setAttribute('data-auto-theme', next ? 'true' : 'false');
       return next;
     });
     playUiClick();
@@ -234,14 +237,15 @@ export const CourseProvider = ({ children }) => {
     showToast(nextVal ? 'Theme Auto-Loop: ENABLED' : 'Theme Auto-Loop: DISABLED');
   }, [isAutoTheme, showToast]);
 
-  // Select Theme Manually (turns off auto-loop and locks selected theme)
+  // Select Theme Manually (turns off auto-loop synchronously for snappy 250ms switch)
   const selectThemeManual = useCallback((newTheme) => {
     const idx = THEME_CYCLE.indexOf(newTheme);
     if (idx !== -1) {
       setThemeIndex(idx);
     }
-    setTheme(newTheme);
+    document.documentElement.setAttribute('data-auto-theme', 'false');
     setIsAutoTheme(false);
+    setTheme(newTheme);
     localStorage.setItem('unlocked_auto_theme', 'false');
     localStorage.setItem('unlocked_theme', newTheme);
     saveStoredTheme(newTheme);
@@ -280,10 +284,14 @@ export const CourseProvider = ({ children }) => {
     });
   }, []);
 
-  // Sync theme to root
+  // Sync theme & auto-theme transition flag to root
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-auto-theme', isAutoTheme ? 'true' : 'false');
+  }, [isAutoTheme]);
 
   // Pause ambient CSS animations when tab is hidden or video is fullscreen
   useEffect(() => {

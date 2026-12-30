@@ -49,6 +49,17 @@ export const CommandPalette = () => {
 
   const inputRef = useRef(null);
   const activeItemRef = useRef(null);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    const handleChange = (e) => setIsMobileViewport(e.matches);
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
 
   // Focus and initialize query when command palette opens (defer lecture index fetch until user types)
   useEffect(() => {
@@ -271,7 +282,7 @@ export const CommandPalette = () => {
               setSelectedIndex(0);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Type a command or search 36k+ lectures..."
+            placeholder={isMobileViewport ? 'Search 36k+ lectures...' : 'Type a command or search 36k+ lectures...'}
             className="cmd-input-field"
             autoComplete="off"
             spellCheck="false"

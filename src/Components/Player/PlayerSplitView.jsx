@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useCourse } from '../../context/CourseContext';
 import { MediaPlayer } from './MediaPlayer';
 import { Icon } from '../Common/Icons';
@@ -13,6 +13,13 @@ export const PlayerSplitView = () => {
   } = useCourse();
 
   const lesson = flatLessons[currentFlatIndex] || null;
+  const [pdfError, setPdfError] = useState(false);
+  const [pdfKey, setPdfKey] = useState(0);
+
+  useEffect(() => {
+    setPdfError(false);
+    setPdfKey(0);
+  }, [lesson?.url]);
 
   const isPdf = lesson?.type === 'pdf' || (lesson?.url && (lesson.url.toLowerCase().includes('.pdf') || lesson.url.includes('/unlock/file') || lesson.url.includes('drive.google.com')));
   const isCompleted = lesson && progressData[currentCourse?.id]?.completedLessons?.includes(lesson.num);
@@ -57,11 +64,63 @@ export const PlayerSplitView = () => {
                 </div>
               </div>
 
-              <iframe
-                title="Course PDF Document"
-                src={lesson.url}
-                className="pdf-viewport-frame"
-              />
+              {pdfError ? (
+                <div className="pdf-fallback-card">
+                  <div className="pdf-fallback-icon">
+                    <Icon name="alert-triangle" size={28} />
+                  </div>
+                  <h3 className="pdf-fallback-title">Preview unavailable</h3>
+                  <p className="pdf-fallback-desc">
+                    This document could not be displayed inside the embedded viewer. Open it directly in a new tab or retry loading.
+                  </p>
+                  <div className="pdf-fallback-actions">
+                    <button
+                      type="button"
+                      className="btn-pdf-retry"
+                      onClick={() => {
+                        setPdfError(false);
+                        setPdfKey(k => k + 1);
+                      }}
+                    >
+                      <Icon name="rotate-cw" size={14} />
+                      <span>Retry Preview</span>
+                    </button>
+                    <a
+                      href={lesson.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn-pdf-fallback-open"
+                    >
+                      <Icon name="external-link" size={14} />
+                      <span>Open Document</span>
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <iframe
+                    key={pdfKey}
+                    title="Course PDF Document"
+                    src={lesson.url}
+                    className="pdf-viewport-frame"
+                    onError={() => setPdfError(true)}
+                  />
+                  <div className="pdf-viewer-footer-hint">
+                    <span>Having trouble viewing this PDF?</span>
+                    <button
+                      type="button"
+                      className="pdf-hint-btn"
+                      onClick={() => setPdfError(true)}
+                    >
+                      Show fallback
+                    </button>
+                    <span className="pdf-hint-sep">&bull;</span>
+                    <a href={lesson.url} target="_blank" rel="noreferrer" className="pdf-hint-link">
+                      Open directly
+                    </a>
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <MediaPlayer />

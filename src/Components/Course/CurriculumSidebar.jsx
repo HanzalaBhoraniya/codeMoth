@@ -118,7 +118,7 @@ export const CurriculumSidebar = () => {
     }));
   };
 
-  const sections = currentCourse?.sections || [];
+  const sections = useMemo(() => currentCourse?.sections || [], [currentCourse]);
 
   // Completed lessons set for O(1) lookups
   const completedList = useMemo(() => {
@@ -140,6 +140,35 @@ export const CurriculumSidebar = () => {
   }, [flatLessons]);
 
   const currentLessonNum = flatLessons[currentFlatIndex]?.num;
+  const hasActiveFilter = Boolean(searchQuery.trim() || filterMode !== 'all');
+
+  const filteredSections = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return sections.map((sec, sIdx) => {
+      let visibleLessons = sec.lessons || [];
+      if (q) {
+        visibleLessons = visibleLessons.filter(l => l.title.toLowerCase().includes(q));
+      }
+      if (filterMode === 'videos') {
+        visibleLessons = visibleLessons.filter(l => l.type !== 'pdf');
+      } else if (filterMode === 'pdfs') {
+        visibleLessons = visibleLessons.filter(l => l.type === 'pdf');
+      } else if (filterMode === 'unwatched') {
+        visibleLessons = visibleLessons.filter(l => !completedSet.has(l.num));
+      }
+      return { sec, sIdx, visibleLessons };
+    });
+  }, [sections, searchQuery, filterMode, completedSet]);
+
+  const totalVisibleMatches = useMemo(() => {
+    return filteredSections.reduce((sum, item) => sum + item.visibleLessons.length, 0);
+  }, [filteredSections]);
+
+  const handleClearCurriculumFilters = () => {
+    playUiClick();
+    setSearchQuery('');
+    setFilterMode('all');
+  };
 
   return (
     <aside className="curriculum-sidebar-container">
@@ -215,30 +244,25 @@ export const CurriculumSidebar = () => {
         ref={scrollContainerRef}
         className="curriculum-accordion-scroll"
       >
-        {sections.map((sec, sIdx) => {
-          let visibleLessons = sec.lessons || [];
-
-          // 1. Text Search Filter
-          if (searchQuery.trim()) {
-            visibleLessons = visibleLessons.filter(l =>
-              l.title.toLowerCase().includes(searchQuery.toLowerCase())
-            );
-          }
-
-          // 2. Quick Pill Filter
-          if (filterMode === 'videos') {
-            visibleLessons = visibleLessons.filter(l => l.type !== 'pdf');
-          } else if (filterMode === 'pdfs') {
-            visibleLessons = visibleLessons.filter(l => l.type === 'pdf');
-          } else if (filterMode === 'unwatched') {
-            visibleLessons = visibleLessons.filter(l => !completedSet.has(l.num));
-          }
-
-          if (visibleLessons.length === 0 && (searchQuery.trim() || filterMode !== 'all')) {
+        {hasActiveFilter && totalVisibleMatches === 0 ? (
+          <div className="curriculum-empty-state">
+            <Icon name="search" size={26} className="text-dim" />
+            <p className="curriculum-empty-title">No lectures match your search</p>
+            <button
+              type="button"
+              className="btn-curriculum-clear-filter"
+              onClick={handleClearCurriculumFilters}
+            >
+              Clear filter
+            </button>
+          </div>
+        ) : (
+        filteredSections.map(({ sec, sIdx, visibleLessons }) => {
+          if (visibleLessons.length === 0 && hasActiveFilter) {
             return null;
           }
 
-          const isOpen = searchQuery.trim() || filterMode !== 'all' ? true : Boolean(openSections[sIdx]);
+          const isOpen = hasActiveFilter ? true : Boolean(openSections[sIdx]);
           const secLessons = sec.lessons || [];
           const secCompletedCount = secLessons.filter(l => completedSet.has(l.num)).length;
           const isAllSectionCompleted = secLessons.length > 0 && secCompletedCount === secLessons.length;
@@ -389,7 +413,8 @@ export const CurriculumSidebar = () => {
               )}
             </div>
           );
-        })}
+        })
+        )}
       </div>
 
       {/* FLOATING "JUMP TO CURRENT" PILL BUTTON */}

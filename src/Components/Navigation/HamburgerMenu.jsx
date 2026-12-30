@@ -119,7 +119,7 @@ export const HamburgerMenu = () => {
 
   // Curriculum visibility calculation for header module toggle
   const isCurriculumVisible = useMemo(() => {
-    if (typeof window !== 'undefined' && window.innerWidth <= 768) return true;
+    if (typeof window !== 'undefined' && window.innerWidth < 720) return true;
     if (isCurriculumManualOpen !== null) return isCurriculumManualOpen;
     if (curriculumPreference === 'hidden') return false;
     return true;

@@ -158,7 +158,16 @@ export const SettingsView = () => {
                   <div className="theme-card-meta">
                     <div className="theme-card-top">
                       <span className="theme-card-name">{t.name}</span>
-                      <span className="theme-card-tag">{t.tag}</span>
+                      <span
+                        className="theme-card-tag"
+                        style={{
+                          color: t.accent,
+                          background: t.orb,
+                          borderColor: `${t.accent}44`
+                        }}
+                      >
+                        {t.tag}
+                      </span>
                     </div>
                     <p className="theme-card-desc">{t.desc}</p>
                   </div>
