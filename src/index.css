@@ -165,15 +165,19 @@ button:active,
 [role="button"]:focus,
 [role="button"]:active,
 a:focus,
-a:active {
+a:active,
+input:focus,
+textarea:focus,
+select:focus {
   outline: none !important;
 }
 
-/* Crisp Focus-Visible Rings for Desktop Keyboard Accessibility ONLY (Never on Mobile Touch) */
+/* Rounded Focus-Visible Rings for Desktop Keyboard Accessibility ONLY (Never on Mobile Touch)
+   Inputs, textareas, and selects use container :focus-within or dedicated pill/card rings instead of sharp outlines */
 @media (hover: hover) and (pointer: fine) {
-  :focus-visible {
-    outline: 2px solid var(--accent-primary) !important;
-    outline-offset: 2px !important;
+  :focus-visible:not(input):not(textarea):not(select):not([contenteditable="true"]) {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent-primary);
   }
 }
 
@@ -3934,6 +3938,9 @@ html, body {
   outline: none;
   cursor: pointer;
 }
+.volume-slider:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-primary);
+}
 .volume-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 12px;
@@ -5132,25 +5139,48 @@ html, body {
   position: relative;
   display: flex;
   align-items: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+.curriculum-search-bar:focus-within {
+  border-color: var(--border-focus);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 0 0 2px var(--accent-glow);
 }
 .search-icon-dim {
   position: absolute;
   left: 10px;
   color: var(--text-dim);
+  pointer-events: none;
 }
 .curriculum-search-input {
   width: 100%;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border-subtle);
+  background: transparent;
+  border: none;
   border-radius: var(--radius-md);
   padding: 7px 30px 7px 32px;
   color: var(--text-main);
   font-size: 0.78rem;
-  outline: none;
+  outline: none !important;
+  box-shadow: none !important;
+}
+.curriculum-search-input:focus,
+.curriculum-search-input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 .btn-clear-filter {
   position: absolute;
-  right: 8px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   background: none;
   border: none;
   color: var(--text-dim);
@@ -5491,6 +5521,11 @@ html, body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.cmd-palette-box:focus-within {
+  border-color: var(--border-focus);
+  box-shadow: var(--light-catch), 0 25px 60px rgba(0, 0, 0, 0.95), 0 0 0 1px var(--accent-glow), 0 0 35px var(--accent-glow);
 }
 
 .cmd-search-mark {
@@ -5507,6 +5542,10 @@ html, body {
   padding: 16px 20px;
   border-bottom: 1px solid var(--border-subtle);
   gap: 12px;
+  transition: border-color 0.2s ease;
+}
+.cmd-input-row:focus-within {
+  border-bottom-color: var(--accent-primary);
 }
 .cmd-terminal-icon {
   color: var(--accent-primary);
@@ -5517,7 +5556,13 @@ html, body {
   border: none;
   color: var(--text-main);
   font-size: 1.05rem;
-  outline: none;
+  outline: none !important;
+  box-shadow: none !important;
+}
+.cmd-input-field:focus,
+.cmd-input-field:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 .cmd-esc-tag {
   font-family: var(--font-mono);
@@ -5804,28 +5849,48 @@ html, body {
   position: relative;
   display: flex;
   align-items: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+.input-with-icon:focus-within {
+  border-color: var(--border-focus);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 0 0 2px var(--accent-glow);
 }
 .field-icon {
   position: absolute;
   left: 12px;
   color: var(--text-dim);
+  pointer-events: none;
 }
 .cyber-input-text {
   width: 100%;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border-subtle);
+  background: transparent;
+  border: none;
   border-radius: var(--radius-md);
   padding: 10px 40px 10px 38px;
   color: var(--text-main);
   font-size: 0.88rem;
-  outline: none;
+  outline: none !important;
+  box-shadow: none !important;
 }
-.cyber-input-text:focus {
-  border-color: var(--border-focus);
+.cyber-input-text:focus,
+.cyber-input-text:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 .btn-toggle-eye {
   position: absolute;
-  right: 12px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   background: none;
   border: none;
   color: var(--text-dim);
@@ -9146,9 +9211,16 @@ html, body {
   transition: border-color 0.18s ease, background-color 0.18s ease;
 }
 
-.catalog-sort-select:hover,
-.catalog-sort-select:focus {
+.catalog-sort-select:hover {
   border-color: var(--accent-primary);
+}
+.catalog-sort-select:focus {
+  outline: none !important;
+}
+.catalog-sort-select:focus-visible {
+  outline: none !important;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-glow);
 }
 
 .catalog-sort-select option {
@@ -9512,8 +9584,8 @@ html, body {
 .section-block-header:focus-visible,
 .drawer-nav-item:focus-visible,
 .drawer-theme-pill:focus-visible {
-  outline: 2px solid var(--accent-primary) !important;
-  outline-offset: -2px !important;
+  outline: none !important;
+  box-shadow: inset 0 0 0 1.5px var(--accent-primary) !important;
   background: rgba(255, 255, 255, 0.06);
 }
 
