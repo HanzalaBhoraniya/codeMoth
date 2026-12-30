@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, lazy, Suspense } from 'react';
-import { Routes, Route, Navigate, useParams, useLocation, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useParams, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CourseProvider, useCourse } from './context/CourseContext';
 import { HamburgerMenu } from './Components/Navigation/HamburgerMenu';
 import { HeroBanner } from './Components/Catalog/HeroBanner';
@@ -8,8 +8,6 @@ import { Toast } from './Components/Common/Toast';
 import { ErrorBoundary } from './Components/Common/ErrorBoundary';
 import { Icon } from './Components/Common/Icons';
 import { KeyboardController } from './Components/Common/KeyboardController';
-import { Analytics } from '@vercel/analytics/react';
-import { SpeedInsights } from '@vercel/speed-insights/react';
 
 const CourseDetailView = lazy(() => import('./Components/Course/CourseDetailView').then(m => ({ default: m.CourseDetailView })));
 const SettingsView = lazy(() => import('./Components/Settings/SettingsView').then(m => ({ default: m.SettingsView })));
@@ -27,9 +25,10 @@ function formatPipTime(seconds) {
 
 function FloatingPiPPlayer() {
   const navigate = useNavigate();
-  const { pipVideo, closePiP, openCourse } = useCourse();
+  const { pipVideo, closePiP, openCourse, updatePlaybackSession } = useCourse();
   const videoRef = useRef(null);
   const timelineRef = useRef(null);
+  const hasSeekedInitialRef = useRef(false);
 
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
@@ -39,22 +38,34 @@ function FloatingPiPPlayer() {
   const [isControlsVisible, setIsControlsVisible] = useState(false);
   const [isScrubbing, setIsScrubbing] = useState(false);
 
+  useEffect(() => {
+    hasSeekedInitialRef.current = false;
+  }, [pipVideo?.url]);
+
   if (!pipVideo) return null;
 
   const handleExpand = () => {
-    // Preserve current playback session timestamp so full view resumes seamlessly
-    if (videoRef.current && pipVideo.courseId && pipVideo.lessonNum) {
-      try {
-        const stored = JSON.parse(localStorage.getItem('unlocked_playback_sessions') || '{}');
-        stored[`${pipVideo.courseId}:${pipVideo.lessonNum}`] = {
-          currentTime: videoRef.current.currentTime,
-          duration: videoRef.current.duration || duration,
-          lastPlayedAt: Date.now()
-        };
-        localStorage.setItem('unlocked_playback_sessions', JSON.stringify(stored));
-      } catch (_) {}
+    // Preserve current playback session timestamp in nested format read by getStoredPlaybackSessions()
+    const resumeTime = videoRef.current && !isNaN(videoRef.current.currentTime)
+      ? videoRef.current.currentTime
+      : (currentTime || pipVideo.currentTime || 0);
+    const resumeDuration = (videoRef.current && !isNaN(videoRef.current.duration) && videoRef.current.duration > 0)
+      ? videoRef.current.duration
+      : (duration || pipVideo.duration || 0);
+
+    if (pipVideo.courseId && pipVideo.lessonNum !== undefined) {
+      updatePlaybackSession({
+        courseId: pipVideo.courseId,
+        courseTitle: pipVideo.courseTitle || '',
+        lessonNum: pipVideo.lessonNum,
+        lessonTitle: pipVideo.lessonTitle || '',
+        flatIndex: pipVideo.flatIndex ?? 0,
+        poster: pipVideo.poster || '',
+        currentTime: resumeTime,
+        duration: resumeDuration
+      });
     }
-    openCourse(pipVideo.courseId, pipVideo.flatIndex);
+    openCourse(pipVideo.courseId, pipVideo.flatIndex, pipVideo.lessonNum, true);
     navigate(`/course/${pipVideo.courseId}?lesson=${pipVideo.lessonNum}`);
     closePiP();
   };
@@ -158,6 +169,12 @@ function FloatingPiPPlayer() {
             if (videoRef.current) {
               setDuration(videoRef.current.duration);
               setIsMuted(videoRef.current.muted);
+              if (!hasSeekedInitialRef.current && pipVideo.currentTime > 0) {
+                hasSeekedInitialRef.current = true;
+                const safeTarget = Math.min(pipVideo.currentTime, Math.max(0, videoRef.current.duration - 0.5));
+                videoRef.current.currentTime = safeTarget;
+                setCurrentTime(safeTarget);
+              }
             }
           }}
           onPlay={() => setIsPlaying(true)}
@@ -289,7 +306,7 @@ function CatalogView() {
       {/* SUBTLE HOME FOOTER ATTRIBUTION (SYMMETRICALLY BALANCED & CENTERED) */}
       <footer className="catalog-footer-attribution">
         <div className="footer-author-text">
-          Built by{' '}
+          <span>Built by</span>
           <a
             href="https://t.me/latens0x"
             target="_blank"
@@ -324,7 +341,7 @@ function CatalogView() {
           <span className="footer-sep desktop-only-inline">·</span>
           <button
             type="button"
-            className="footer-link-btn desktop-only-inline"
+            className="footer-link-btn footer-shortcuts-btn"
             onClick={() => navigate('/shortcuts')}
             title="Keyboard shortcuts (?)"
           >
@@ -339,13 +356,21 @@ function CatalogView() {
 
 function CourseRouteView() {
   const { courseId } = useParams();
+  const [searchParams] = useSearchParams();
   const { currentCourse, openCourse } = useCourse();
+  const lastAttemptedCourseRef = useRef(null);
 
   useEffect(() => {
-    if (courseId && (!currentCourse || currentCourse.id !== courseId)) {
-      openCourse(courseId);
+    if (!courseId) return;
+    if (currentCourse && currentCourse.id === courseId) {
+      lastAttemptedCourseRef.current = courseId;
+      return;
     }
-  }, [courseId, currentCourse, openCourse]);
+    if (lastAttemptedCourseRef.current === courseId) return;
+    lastAttemptedCourseRef.current = courseId;
+    const lessonParam = searchParams.get('lesson');
+    openCourse(courseId, null, lessonParam);
+  }, [courseId, currentCourse, openCourse, searchParams]);
 
   return (
     <ErrorBoundary onReset={() => { window.location.href = '/'; }}>
@@ -397,10 +422,6 @@ function AppContent() {
           <SupportModal />
         </Suspense>
       )}
-
-      {/* VERCEL REAL-TIME ANALYTICS & SPEED INSIGHTS TRACKING */}
-      <Analytics />
-      <SpeedInsights />
     </div>
   );
 }

@@ -45,6 +45,7 @@ export const MediaPlayer = () => {
   const [previewLoaded, setPreviewLoaded] = useState(false);
   const [previewError, setPreviewError] = useState(false);
   const [videoElementKey, setVideoElementKey] = useState(0);
+  const [videoDimensions, setVideoDimensions] = useState({ width: 0, height: 0 });
 
   // Only disable hover scrub preview if the device strictly lacks hover capability (pure touch devices)
   const isTouchOnlyDevice = typeof window !== 'undefined' &&
@@ -329,6 +330,7 @@ export const MediaPlayer = () => {
       setStreamInterrupted(null);
       setPreviewLoaded(false);
       setPreviewError(false);
+      setVideoDimensions({ width: 0, height: 0 });
 
       // Cleanly interrupt previous play promise
       if (playPromiseRef.current) {
@@ -745,18 +747,21 @@ export const MediaPlayer = () => {
     }
   };
 
-  // Video Loaded -> Set duration & resume from saved timestamp
+  // Video Loaded -> Set duration, real resolution & resume from saved timestamp
   const handleLoadedMetadata = () => {
     const video = videoRef.current;
     if (!video) return;
     const dur = video.duration || 0;
     setDuration(dur);
+    if (video.videoWidth && video.videoHeight) {
+      setVideoDimensions({ width: video.videoWidth, height: video.videoHeight });
+    }
 
     try {
       if (currentCourse && lesson) {
         const sessions = getStoredPlaybackSessions();
         const saved = sessions[currentCourse.id]?.[lesson.num];
-        if (saved && saved.currentTime > 5 && (dur - saved.currentTime) > 10) {
+        if (saved && saved.currentTime > 1 && (dur - saved.currentTime) > 1) {
           video.currentTime = saved.currentTime;
           setCurrentTime(saved.currentTime);
           triggerBezelHud('forward-10', `Resumed at ${formatTime(saved.currentTime)}`);
@@ -1663,6 +1668,10 @@ export const MediaPlayer = () => {
                     className="player-settings-item"
                     onClick={() => {
                       playUiClick();
+                      const v = videoRef.current;
+                      if (v && v.videoWidth && v.videoHeight) {
+                        setVideoDimensions({ width: v.videoWidth, height: v.videoHeight });
+                      }
                       setShowSettingsSheet(false);
                       setShowStatsModal(true);
                     }}
@@ -1752,19 +1761,29 @@ export const MediaPlayer = () => {
               </div>
               <div className="geek-stat-item">
                 <span className="geek-stat-label">RESOLUTION</span>
-                <span className="geek-stat-val">1920 x 1080 (HD Pro)</span>
+                <span className="geek-stat-val">
+                  {videoDimensions.width && videoDimensions.height
+                    ? `${videoDimensions.width} x ${videoDimensions.height}`
+                    : 'Pending metadata'}
+                </span>
               </div>
               <div className="geek-stat-item">
                 <span className="geek-stat-label">PLAYBACK RATE</span>
-                <span className="geek-stat-val">{playbackSpeed}x Normal</span>
+                <span className="geek-stat-val">
+                  {playbackSpeed === 1 ? '1x Normal' : `${playbackSpeed}x`}
+                </span>
               </div>
               <div className="geek-stat-item">
                 <span className="geek-stat-label">BUFFERED TIME</span>
                 <span className="geek-stat-val">{formatTime(bufferedTime)} / {formatTime(duration)}</span>
               </div>
               <div className="geek-stat-item">
-                <span className="geek-stat-label">AUDIO GAIN BOOST</span>
-                <span className="geek-stat-val">{Math.round(audioBoost * 100)}% ({audioBoost}x WebAudio)</span>
+                <span className="geek-stat-label">AUDIO OUTPUT</span>
+                <span className="geek-stat-val">
+                  {audioBoost <= 1.01
+                    ? 'Native Audio'
+                    : `${Math.round(audioBoost * 100)}% (${audioBoost}x WebAudio)`}
+                </span>
               </div>
               <div className="geek-stat-item">
                 <span className="geek-stat-label">LATENCY / DROPPED</span>

@@ -320,13 +320,16 @@ export const CourseProvider = ({ children }) => {
     showToast('Logged out securely.');
   }, [showToast]);
 
-  // Open Course (loads target lecture or batch last-watched lecture paused, NO autoplay)
-  const openCourse = useCallback(async (courseId, startFlatIndex = null) => {
+  // Open Course (loads target lecture or batch last-watched lecture paused unless autoPlay=true)
+  const openCourse = useCallback(async (courseId, startFlatIndex = null, initialLessonNum = null, autoPlay = false) => {
     playUiClick();
     setIsLoadingCourse(true);
     const course = await fetchCourseById(courseId);
     if (!course) {
-      showToast('Error loading course');
+      showToast('Course not found');
+      setCurrentCourse(null);
+      setFlatLessons([]);
+      setCurrentFlatIndex(0);
       setIsLoadingCourse(false);
       return null;
     }
@@ -345,14 +348,25 @@ export const CourseProvider = ({ children }) => {
     setCurrentCourse(course);
     setFlatLessons(flat);
 
-    // Determine target lecture:
+    // Determine target lecture priority:
     // 1. Explicit startFlatIndex if provided
-    // 2. Batch last-watched lecture index from storage
-    // 3. Stored resume data if belongs to this course
-    // 4. Default to 0 (first lecture)
+    // 2. Explicit URL ?lesson=N param (initialLessonNum)
+    // 3. Batch last-watched lecture index from storage
+    // 4. Stored resume data if belongs to this course
+    // 5. Default to 0 (first lecture)
     let targetIndex = 0;
     if (typeof startFlatIndex === 'number' && startFlatIndex >= 0 && startFlatIndex < flat.length) {
       targetIndex = startFlatIndex;
+    } else if (initialLessonNum !== null && initialLessonNum !== undefined && String(initialLessonNum).trim() !== '') {
+      const foundIdx = flat.findIndex(l => String(l.num) === String(initialLessonNum));
+      if (foundIdx !== -1) {
+        targetIndex = foundIdx;
+      } else {
+        const batchLastWatched = getStoredBatchLastWatched(courseId);
+        if (typeof batchLastWatched === 'number' && batchLastWatched >= 0 && batchLastWatched < flat.length) {
+          targetIndex = batchLastWatched;
+        }
+      }
     } else {
       const batchLastWatched = getStoredBatchLastWatched(courseId);
       if (typeof batchLastWatched === 'number' && batchLastWatched >= 0 && batchLastWatched < flat.length) {
@@ -368,8 +382,7 @@ export const CourseProvider = ({ children }) => {
     }
 
     setCurrentFlatIndex(targetIndex);
-    // Crucial: do NOT autoplay on initial course/batch open!
-    setShouldAutoplayVideo(false);
+    setShouldAutoplayVideo(Boolean(autoPlay));
     setIsLoadingCourse(false);
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -395,6 +408,9 @@ export const CourseProvider = ({ children }) => {
     playUiClick();
     if (preserveInPiP && isVideoPlaying && currentCourse && flatLessons[currentFlatIndex]) {
       const activeL = flatLessons[currentFlatIndex];
+      const activeVideoEl = typeof document !== 'undefined' ? document.querySelector('video.main-cinema-video') : null;
+      const liveTime = activeVideoEl && !isNaN(activeVideoEl.currentTime) ? activeVideoEl.currentTime : 0;
+      const liveDuration = activeVideoEl && !isNaN(activeVideoEl.duration) ? activeVideoEl.duration : 0;
       setPipVideo({
         courseId: currentCourse.id,
         courseTitle: currentCourse.title,
@@ -402,7 +418,9 @@ export const CourseProvider = ({ children }) => {
         lessonTitle: activeL.title,
         flatIndex: currentFlatIndex,
         poster: currentCourse.poster,
-        url: activeL.url
+        url: activeL.url,
+        currentTime: liveTime,
+        duration: liveDuration
       });
     }
     setCurrentCourse(null);

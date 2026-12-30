@@ -21,6 +21,10 @@ export async function fetchCoursesMeta() {
   try {
     const res = await fetch('/courses-meta.json');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      throw new Error(`Expected JSON but received ${contentType || 'unknown'}`);
+    }
     const data = await res.json();
     coursesMetaCache = data;
     // Offload heavy localStorage JSON stringify out of the main thread path
@@ -41,17 +45,24 @@ export async function fetchCoursesMeta() {
 }
 
 export async function fetchCourseById(courseId) {
+  if (!courseId || typeof courseId !== 'string') return null;
   if (courseDetailsCache.has(courseId)) {
     return courseDetailsCache.get(courseId);
   }
   try {
     const res = await fetch(`/data/courses/${courseId}.json`);
-    if (!res.ok) throw new Error(`Failed to load course ${courseId}`);
+    const contentType = res.headers.get('content-type') || '';
+    if (!res.ok || !contentType.includes('application/json')) {
+      return null;
+    }
     const data = await res.json();
+    if (!data || typeof data !== 'object' || !data.id) {
+      return null;
+    }
     courseDetailsCache.set(courseId, data);
     return data;
   } catch (err) {
-    console.error(`Error loading course ${courseId}:`, err);
+    console.warn(`Course ${courseId} could not be loaded:`, err);
     return null;
   }
 }
@@ -64,7 +75,10 @@ export async function getFullSearchIndex() {
   if (fullCoursesIndexPromise) return fullCoursesIndexPromise;
   fullCoursesIndexPromise = fetch('/search-index.json')
     .then(res => {
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        throw new Error(`HTTP ${res.status}`);
+      }
       return res.json();
     })
     .then(data => {

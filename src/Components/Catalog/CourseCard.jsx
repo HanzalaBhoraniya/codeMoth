@@ -80,7 +80,7 @@ export const CourseCard = React.memo(({ course, onOpen, progressPercent = 0, isK
         {/* LESSONS COUNT BADGE (BOTTOM-RIGHT) */}
         <div className="card-duration-badge">
           <Icon name="play" size={10} className="duration-play-icon" />
-          <span>{course.total_lessons} Lessons</span>
+          <span>{course.total_lessons} {course.total_lessons === 1 ? 'Lesson' : 'Lessons'}</span>
         </div>
 
         {/* PROGRESS BAR OVERLAY IF STARTED */}
@@ -100,7 +100,7 @@ export const CourseCard = React.memo(({ course, onOpen, progressPercent = 0, isK
         <div className="yt-meta-row">
           <span className="yt-meta-track">{course.language_tag || track}</span>
           <span className="yt-meta-sep">&bull;</span>
-          <span className="yt-meta-modules">{course.total_sections} Modules</span>
+          <span className="yt-meta-modules">{course.total_sections} {course.total_sections === 1 ? 'Module' : 'Modules'}</span>
           {progressPercent > 0 && (
             <>
               <span className="yt-meta-sep">&bull;</span>

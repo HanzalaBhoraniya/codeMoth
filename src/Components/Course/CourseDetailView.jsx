@@ -30,24 +30,34 @@ export const CourseDetailView = () => {
   const [downloadProgress, setDownloadProgress] = useState(null);
   const downloadAbortRef = useRef(null);
 
-  // 1. URL -> State synchronization (on load or browser Back/Forward)
+  // 1. URL -> State synchronization (on load or course change)
   const isInitialSyncDone = useRef(false);
+  const syncedCourseIdRef = useRef(null);
   useEffect(() => {
-    if (!flatLessons || flatLessons.length === 0) return;
-    const lessonParam = searchParams.get('lesson');
+    if (!currentCourse || !flatLessons || flatLessons.length === 0) return;
 
-    if (lessonParam && !isInitialSyncDone.current) {
-      const foundIdx = flatLessons.findIndex(l => String(l.num) === String(lessonParam));
-      if (foundIdx !== -1 && foundIdx !== currentFlatIndex) {
-        playLesson(foundIdx);
-      }
+    if (syncedCourseIdRef.current !== currentCourse.id) {
+      isInitialSyncDone.current = false;
+      syncedCourseIdRef.current = currentCourse.id;
     }
-    isInitialSyncDone.current = true;
-  }, [flatLessons]);
+
+    if (!isInitialSyncDone.current) {
+      const lessonParam = searchParams.get('lesson');
+      if (lessonParam) {
+        const foundIdx = flatLessons.findIndex(l => String(l.num) === String(lessonParam));
+        if (foundIdx !== -1 && foundIdx !== currentFlatIndex) {
+          playLesson(foundIdx);
+          // Let next render finish syncing before allowing State -> URL overwrite
+          return;
+        }
+      }
+      isInitialSyncDone.current = true;
+    }
+  }, [currentCourse?.id, flatLessons, currentFlatIndex, searchParams, playLesson]);
 
   // 2. State -> URL synchronization (keeps URL live without refreshing or adding history clutter)
   useEffect(() => {
-    if (!currentCourse || !flatLessons[currentFlatIndex]) return;
+    if (!isInitialSyncDone.current || !currentCourse || !flatLessons[currentFlatIndex]) return;
     const activeLesson = flatLessons[currentFlatIndex];
     const currentLessonParam = searchParams.get('lesson');
     const hasTabParam = searchParams.has('tab');
@@ -58,7 +68,7 @@ export const CourseDetailView = () => {
       nextParams.delete('tab');
       setSearchParams(nextParams, { replace: true });
     }
-  }, [currentCourse?.id, currentFlatIndex]);
+  }, [currentCourse?.id, currentFlatIndex, flatLessons, searchParams, setSearchParams]);
 
   // Always scroll window to top when course changes (unconditionally declared at top level)
   useEffect(() => {
@@ -326,9 +336,9 @@ export const CourseDetailView = () => {
             </div>
             <div className="lesson-hud-left">
               <div className="hud-meta-line">
-                <span className="hud-module-tag" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <Icon name="folder" size={13} />
-                  <span>{currentLesson?.sectionTitle || 'Current Module'}</span>
+                <span className="hud-module-tag">
+                  <Icon name="folder" size={13} className="hud-module-icon" />
+                  <span className="hud-module-text">{currentLesson?.sectionTitle || 'Current Module'}</span>
                 </span>
                 {totalLessonsCount > 0 && (
                   <span className="hud-progress-label">

@@ -276,7 +276,15 @@ export const CommandPalette = () => {
             autoComplete="off"
             spellCheck="false"
           />
-          <kbd className="cmd-esc-tag" onClick={() => setIsCmdOpen(false)}>ESC</kbd>
+          <kbd className="cmd-esc-tag desktop-only-inline" onClick={() => setIsCmdOpen(false)}>ESC</kbd>
+          <button
+            type="button"
+            className="cmd-mobile-close-btn"
+            onClick={() => setIsCmdOpen(false)}
+            aria-label="Close search"
+          >
+            <Icon name="close" size={16} />
+          </button>
         </div>
 
         {/* RESULTS LIST */}

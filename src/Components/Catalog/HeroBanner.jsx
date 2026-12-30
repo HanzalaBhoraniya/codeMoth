@@ -30,6 +30,18 @@ export const HeroBanner = () => {
   const [index, setIndex] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(true);
   const [trackWidths, setTrackWidths] = useState([]);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    const handleChange = (e) => setIsMobileViewport(e.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
 
   const measureTrackWidths = useCallback(() => {
     const widths = TRACKS.map((_, i) => {
@@ -187,7 +199,7 @@ export const HeroBanner = () => {
                 e.currentTarget.blur();
               }
             }}
-            placeholder="Search courses... (press /)"
+            placeholder={isMobileViewport ? 'Search courses...' : 'Search courses... (press /)'}
             autoComplete="off"
             spellCheck="false"
           />

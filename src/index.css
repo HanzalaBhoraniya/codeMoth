@@ -3432,12 +3432,12 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 .center-step-btn:disabled {
-  opacity: 0.28;
+  opacity: 0.45;
   cursor: not-allowed;
   pointer-events: none;
-  background: rgba(0, 0, 0, 0.35);
-  border-color: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.4);
+  background: rgba(15, 20, 32, 0.55);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.65);
 }
 .center-step-btn:not(:disabled):hover {
   transform: scale(1.12);
@@ -4377,11 +4377,16 @@ html, body {
   font-weight: 700;
 }
 
+.player-stage-section {
+  width: 100%;
+  box-sizing: border-box;
+}
 .player-layout-container {
   display: flex;
   width: 100%;
   align-items: stretch;
   position: relative;
+  box-sizing: border-box;
 }
 .player-layout-container.video-only {
   display: block;
@@ -4391,8 +4396,10 @@ html, body {
   width: 100%;
 }
 .primary-stream-pane {
+  width: 100%;
   min-width: 0;
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 /* NATIVE PDF EMBED WRAPPER */
@@ -4433,6 +4440,7 @@ html, body {
   color: #f87171;
   border: 1px solid rgba(239, 68, 68, 0.3);
   letter-spacing: 0.5px;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 .pdf-title-text {
@@ -4549,14 +4557,24 @@ html, body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.pip-actions-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 6px;
+}
 .pip-actions-row button {
   background: none;
   border: none;
   color: var(--text-dim);
   cursor: pointer;
-  padding: 3px;
+  padding: 4px;
   border-radius: 4px;
-  display: flex;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 .pip-actions-row button:hover {
   color: #fff;
@@ -4794,11 +4812,13 @@ html, body {
 .pdf-embed-card {
   display: flex;
   flex-direction: column;
+  width: 100%;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   overflow: hidden;
   height: 600px;
+  box-sizing: border-box;
 }
 .pdf-embed-card.mini {
   height: 100%;
@@ -4811,6 +4831,7 @@ html, body {
   padding: 10px 16px;
   background: rgba(0, 0, 0, 0.5);
   border-bottom: 1px solid var(--border-subtle);
+  gap: 12px;
 }
 .pdf-info {
   display: flex;
@@ -4818,6 +4839,8 @@ html, body {
   gap: 8px;
   font-size: 0.85rem;
   font-weight: 700;
+  min-width: 0;
+  flex: 1;
 }
 .pdf-btns {
   display: flex;
@@ -4869,6 +4892,9 @@ html, body {
   flex: 1;
 }
 .hud-module-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-family: var(--font-mono);
   font-size: 0.72rem;
   color: var(--accent-primary);
@@ -4876,6 +4902,17 @@ html, body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 100%;
+  min-width: 0;
+}
+.hud-module-icon {
+  flex-shrink: 0;
+}
+.hud-module-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 .hud-lesson-title {
   font-size: 1.05rem;
@@ -5007,16 +5044,19 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 .title-with-badge {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 .title-with-badge h4 {
   font-size: 0.88rem;
   font-weight: 800;
   letter-spacing: 0.5px;
+  white-space: nowrap;
 }
 .count-pill {
   font-family: var(--font-mono);
@@ -5026,6 +5066,8 @@ html, body {
   padding: 2px 7px;
   border-radius: var(--radius-full);
   color: var(--text-dim);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .completion-badge-wrap {
@@ -5450,6 +5492,19 @@ html, body {
   border-radius: 6px;
   color: var(--text-dim);
   cursor: pointer;
+}
+.cmd-mobile-close-btn {
+  display: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-main);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .cmd-results-list {
@@ -6374,8 +6429,8 @@ html, body {
   }
 
   .hero-search-input {
-    font-size: 0.82rem;
-    padding-right: 85px !important;
+    font-size: 0.84rem;
+    padding-right: 4px !important;
     flex: 1;
     min-width: 0;
   }
@@ -6453,8 +6508,9 @@ html, body {
   position: fixed;
   inset: 0;
   z-index: 10000;
-  background: rgba(0, 0, 0, 0.78);
+  background: rgba(0, 0, 0, 0.84);
   backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -6466,11 +6522,11 @@ html, body {
   position: relative;
   width: 100%;
   max-width: 420px;
-  background: rgba(15, 20, 32, 0.96);
+  background: #0d121f;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 20px;
   padding: 28px 24px 22px 24px;
-  box-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.9), 0 0 32px -8px var(--accent-glow);
+  box-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.95), 0 0 32px -8px var(--accent-glow);
   text-align: center;
   animation: modalPop 0.26s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -6669,6 +6725,7 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
 }
 
 .footer-links-cluster {
@@ -6733,7 +6790,14 @@ html, body {
   align-items: center;
   gap: 6px;
   padding: 0;
+  white-space: nowrap;
   transition: color 0.18s ease;
+}
+
+.footer-link-btn.footer-shortcuts-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .footer-link-btn:hover {
@@ -7476,13 +7540,15 @@ html, body {
 .theme-card-top {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
 }
 
 .theme-card-name {
   font-size: 0.92rem;
   font-weight: 700;
   color: var(--text-main);
+  white-space: nowrap;
 }
 
 .theme-card-tag {
@@ -7493,6 +7559,8 @@ html, body {
   background: rgba(255, 255, 255, 0.06);
   padding: 1px 6px;
   border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .theme-card-desc {
@@ -9182,13 +9250,13 @@ html, body {
   }
 }
 
-/* 2. Razor-thin theme-cycle progress hairline along bottom edge of top navbar */
+/* 2. Subtle full-width theme accent hairline along bottom edge of top navbar (desktop only) */
 .nav-theme-cycle-track {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -1px;
-  height: 2px;
+  bottom: 0;
+  height: 1px;
   background: transparent;
   overflow: hidden;
   pointer-events: none;
@@ -9198,16 +9266,13 @@ html, body {
   display: block;
   width: 100%;
   height: 100%;
-  transform-origin: left center;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    var(--accent-primary) 75%,
-    var(--accent-secondary) 100%
+    var(--accent-primary) 50%,
+    transparent 100%
   );
-  opacity: 0.72;
-  will-change: transform;
-  animation: hairlineScaleSweep 32000ms linear forwards;
+  opacity: 0.28;
 }
 
 /* 3. Synced hairline progress indicator below the 4-track sliding headline */
@@ -9459,5 +9524,177 @@ html, body {
   white-space: nowrap;
 }
 
+/* ==========================================================================
+   DESKTOP CLEAN PLAYER OVERRIDE (NO DUPLICATE CONTROLS ON > 768px)
+   ========================================================================== */
+@media (min-width: 769px) and (min-height: 521px) {
+  .player-master-container .center-controls-cluster,
+  .player-master-container .controls-top-bar .top-actions-group {
+    display: none !important;
+  }
+}
 
+/* ==========================================================================
+   MOBILE & TOUCH QA POLISH OVERRIDES (<= 768px)
+   ========================================================================== */
+@media (max-width: 768px) {
+  /* Hide navbar hairline accent on transparent mobile header so it never cuts hero text */
+  .nav-theme-cycle-track {
+    display: none !important;
+  }
 
+  /* Hide desktop-only Shortcuts footer link on mobile */
+  .footer-link-btn.footer-shortcuts-btn {
+    display: none !important;
+  }
+
+  /* Command Palette touch close button & hidden desktop shortcut footer */
+  .cmd-mobile-close-btn {
+    display: inline-flex !important;
+  }
+  .cmd-footer-bar {
+    display: none !important;
+  }
+
+  /* Mobile PDF Viewer full-width responsive layout */
+  .pdf-embed-card {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    border-radius: 14px !important;
+  }
+  .pdf-toolbar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    padding: 10px 12px !important;
+  }
+  .pdf-info {
+    width: 100% !important;
+    min-width: 0 !important;
+    gap: 8px !important;
+  }
+  .pdf-type-badge {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+  .pdf-title-text {
+    font-size: 0.82rem !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    flex: 1 !important;
+    min-width: 0 !important;
+  }
+  .pdf-btns {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+  .btn-pdf-mark-read,
+  .btn-pdf-external {
+    flex: 1 1 auto !important;
+    justify-content: center !important;
+    white-space: nowrap !important;
+    padding: 7px 10px !important;
+    font-size: 0.72rem !important;
+  }
+  .pdf-viewport-frame {
+    display: block !important;
+    width: 100% !important;
+    min-width: 100% !important;
+    height: 65vh !important;
+    min-height: 420px !important;
+    flex: none !important;
+  }
+
+  /* Compact mobile Floating PiP dock */
+  .floating-pip-dock {
+    width: min(260px, calc(100vw - 24px)) !important;
+    right: 12px !important;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .pip-header {
+    padding: 6px 10px !important;
+    gap: 8px !important;
+  }
+  .pip-actions-row {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    flex-shrink: 0 !important;
+    gap: 6px !important;
+  }
+
+  /* Opaque Support Modal with balanced mobile buttons */
+  .support-modal-backdrop {
+    background: rgba(0, 0, 0, 0.85) !important;
+  }
+  .support-modal-card {
+    background: #0d121f !important;
+    padding: 24px 18px 20px 18px !important;
+  }
+  .support-actions-group {
+    gap: 8px !important;
+  }
+  .btn-copy-upi,
+  .btn-open-upi-app {
+    white-space: nowrap !important;
+    font-size: 0.78rem !important;
+    padding: 10px 10px !important;
+    gap: 6px !important;
+  }
+
+  /* Balanced curriculum header on mobile */
+  .curriculum-header-row {
+    gap: 8px !important;
+    flex-wrap: nowrap !important;
+  }
+  .title-with-badge h4 {
+    font-size: 0.8rem !important;
+  }
+  .count-pill {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+}
+
+@media (max-width: 390px) {
+  .support-actions-group {
+    flex-direction: column !important;
+  }
+  .btn-copy-upi,
+  .btn-open-upi-app {
+    width: 100% !important;
+  }
+}
+
+/* ==========================================================================
+   MOBILE LANDSCAPE VIEWPORT FIT (e.g. 844x390)
+   Keeps full video player + timeline scrubber + fullscreen button inside view
+   ========================================================================== */
+@media (max-height: 500px) and (orientation: landscape) {
+  .app-top-navbar {
+    height: 44px !important;
+    padding: 4px 12px !important;
+  }
+  .nav-theme-cycle-track {
+    display: none !important;
+  }
+  .player-master-container:not(.fullscreen-mode) {
+    max-height: calc(100dvh - 56px) !important;
+    width: auto !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+  }
+  .player-master-container:not(.fullscreen-mode) .main-cinema-video {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: contain !important;
+  }
+  .player-master-container .center-controls-cluster,
+  .player-master-container .controls-top-bar .top-actions-group {
+    display: flex !important;
+  }
+}
