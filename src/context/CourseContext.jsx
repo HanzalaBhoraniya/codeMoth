@@ -493,17 +493,40 @@ export const CourseProvider = ({ children }) => {
   const toggleModuleComplete = useCallback((lessonNums) => {
     if (!currentCourse || !Array.isArray(lessonNums) || lessonNums.length === 0) return;
     const courseId = currentCourse.id;
-    const currentCompleted = new Set(progressData[courseId]?.completedLessons || []);
-    const isAllDone = lessonNums.every(num => currentCompleted.has(num));
+    const normalizedNums = lessonNums.filter(n => n !== undefined && n !== null);
+    if (normalizedNums.length === 0) return;
 
-    saveModuleProgress(courseId, lessonNums, !isAllDone);
-    setProgressData(getStoredProgress());
-    if (!isAllDone) {
+    const currentCompleted = new Set(progressData[courseId]?.completedLessons || []);
+    const isAllDone = normalizedNums.every(num => currentCompleted.has(num));
+    const shouldComplete = !isAllDone;
+
+    const updatedSet = new Set(currentCompleted);
+    normalizedNums.forEach(num => {
+      if (shouldComplete) {
+        updatedSet.add(num);
+      } else {
+        updatedSet.delete(num);
+      }
+    });
+
+    const fallbackNext = {
+      ...progressData,
+      [courseId]: {
+        ...(progressData[courseId] || { lastFlatIndex: 0 }),
+        completedLessons: Array.from(updatedSet),
+        lastUpdated: Date.now()
+      }
+    };
+
+    const saved = saveModuleProgress(courseId, normalizedNums, shouldComplete);
+    setProgressData(saved || fallbackNext);
+
+    if (shouldComplete) {
       playSuccessChime();
-      showToast(`Module completed (${lessonNums.length} lectures)!`);
+      showToast(`Module completed (${normalizedNums.length} lectures)!`);
     } else {
       playUiClick();
-      showToast(`Module marked as incomplete.`);
+      showToast('Module marked as incomplete.');
     }
   }, [currentCourse, progressData, showToast]);
 

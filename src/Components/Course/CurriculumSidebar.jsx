@@ -280,8 +280,12 @@ export const CurriculumSidebar = () => {
                 className="section-block-header sticky-module-header"
                 role="button"
                 tabIndex={0}
-                onClick={() => toggleSection(sIdx)}
+                onClick={(e) => {
+                  if (e.target.closest('.btn-complete-module')) return;
+                  toggleSection(sIdx);
+                }}
                 onKeyDown={(e) => {
+                  if (e.target.closest('button')) return;
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     e.stopPropagation();
@@ -291,6 +295,9 @@ export const CurriculumSidebar = () => {
               >
                 <div className="section-block-title-row">
                   <Icon name="chevron-down" size={13} className={`chevron-indicator ${isOpen ? 'rotate' : ''}`} />
+                  <span className="section-module-num" aria-hidden="true">
+                    {String(sIdx + 1).padStart(2, '0')}
+                  </span>
                   <span className="section-title-text" title={sec.title}>
                     {sec.title}
                   </span>
@@ -299,10 +306,19 @@ export const CurriculumSidebar = () => {
                   <button
                     type="button"
                     className={`btn-complete-module ${isAllSectionCompleted ? 'all-done' : ''}`}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
+                      e.preventDefault();
                       e.stopPropagation();
                       toggleModuleComplete(secLessons.map(l => l.num));
                     }}
+                    aria-pressed={isAllSectionCompleted}
+                    aria-label={
+                      isAllSectionCompleted
+                        ? `Mark module ${sIdx + 1} as incomplete`
+                        : `Mark module ${sIdx + 1} as completed`
+                    }
                     title={isAllSectionCompleted ? 'Mark module as incomplete' : 'Mark full module as completed'}
                   >
                     <Icon name={isAllSectionCompleted ? 'check-circle' : 'check'} size={12} />
